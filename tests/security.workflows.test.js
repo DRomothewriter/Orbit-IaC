@@ -351,7 +351,7 @@ describe('4. Workflow 3: .github/workflows/release.yml', () => {
     );
   });
 
-  it('uses POSIX-compatible shell options (no pipefail) in AWS-RunShellScript and invokes deploy-observability.sh via bash', () => {
+  it('uses POSIX-compatible shell options (no pipefail) in AWS-RunShellScript, waits for cloud-init/PATH, passes AWS_HOSTED_ZONE_ID, and polls until terminal SSM status', () => {
     const content = readRepoFile('.github', 'workflows', 'release.yml');
     const ssmBlockMatch = content.match(/--document-name\s+"AWS-RunShellScript"[\s\S]*?--query\s+"Command\.CommandId"/);
     assert.ok(ssmBlockMatch, 'Expected AWS-RunShellScript command block in release.yml');
@@ -363,14 +363,31 @@ describe('4. Workflow 3: .github/workflows/release.yml', () => {
       'AWS-RunShellScript runs under /bin/sh (dash) on Ubuntu and must not use bash-only pipefail'
     );
     assert.match(ssmBlock, /set -eu/, 'AWS-RunShellScript block must enable POSIX set -eu');
+    assert.match(ssmBlock, /PATH=.*\/usr\/local\/bin/, 'AWS-RunShellScript must include /usr/local/bin in PATH for aws CLI v2');
+    assert.match(ssmBlock, /cloud-init status --wait/, 'AWS-RunShellScript must wait for cloud-init bootstrap to complete');
+    assert.match(
+      ssmBlock,
+      /AWS_HOSTED_ZONE_ID='\$\{HOSTED_ZONE_ID\}'/,
+      'AWS-RunShellScript must pass AWS_HOSTED_ZONE_ID to deploy-observability.sh'
+    );
     assert.match(
       ssmBlock,
       /bash\s+\/opt\/orbit-observability\/scripts\/deploy-observability\.sh/,
       'AWS-RunShellScript block must invoke deploy-observability.sh explicitly with bash'
     );
+    assert.match(
+      content,
+      /HOSTED_ZONE_ID=\$\(terraform output -raw route53_zone_id\)/,
+      'release.yml must read route53_zone_id from terraform output'
+    );
+    assert.match(
+      content,
+      /Pending\|InProgress\|Delayed/,
+      'release.yml must poll SSM command status until a terminal state instead of relying on short waiter timeout'
+    );
   });
 
-  it('deploy-observability.sh passes lego as --entrypoint binary and flags after certbot service name', () => {
+  it('deploy-observability.sh passes lego as --entrypoint binary, sets Route53 env vars, and disables blocked external DNS propagation checks', () => {
     const script = readRepoFile('docker', 'observability', 'scripts', 'deploy-observability.sh');
 
     assert.doesNotMatch(
@@ -385,8 +402,28 @@ describe('4. Workflow 3: .github/workflows/release.yml', () => {
     );
     assert.match(
       script,
+      /--dns\.propagation\.disable-ans/,
+      'deploy-observability.sh must pass --dns.propagation.disable-ans to lego'
+    );
+    assert.match(
+      script,
+      /--dns\.propagation\.disable-rns/,
+      'deploy-observability.sh must pass --dns.propagation.disable-rns to lego'
+    );
+    assert.match(
+      script,
       /^AWS_REGION=\$\{AWS_REGION\}$/m,
       'deploy-observability.sh must write AWS_REGION into .env.observability'
+    );
+    assert.match(
+      script,
+      /^AWS_HOSTED_ZONE_ID=\$\{AWS_HOSTED_ZONE_ID\}$/m,
+      'deploy-observability.sh must write AWS_HOSTED_ZONE_ID into .env.observability'
+    );
+    assert.match(
+      script,
+      /^AWS_WAIT_FOR_RECORD_SETS_CHANGED=true$/m,
+      'deploy-observability.sh must enable AWS_WAIT_FOR_RECORD_SETS_CHANGED=true'
     );
   });
 });
