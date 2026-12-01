@@ -27,6 +27,7 @@ const webhooksCounter = new client.Counter({
 });
 
 const app = express();
+app.disable('x-powered-by');
 app.use(
   express.json({
     limit: '10mb',
@@ -63,6 +64,12 @@ app.post('/webhooks/github', async (req: Request, res: Response) => {
   }
 
   const repo = req.body?.repository?.name ?? 'unknown';
+  if (!GITHUB_REPOS.includes(repo)) {
+    webhooksCounter.inc({ repo: 'unknown', event, status: 'ignored' });
+    res.status(202).json({ accepted: false, reason: 'Repository not in allowlist', event, repo });
+    return;
+  }
+
   res.status(202).json({ accepted: true, event, repo });
 
   if (event === 'workflow_run' && req.body?.workflow_run) {
@@ -92,9 +99,11 @@ async function purgeExpiredRuns(): Promise<void> {
   }
 }
 
-app.listen(PORT, () => {
-  console.log(`[Orbit Ingestor] Listening on port ${PORT} for repos: ${GITHUB_REPOS.join(', ')}`);
-  setInterval(purgeExpiredRuns, 24 * 60 * 60 * 1000);
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`[Orbit Ingestor] Listening on port ${PORT} for repos: ${GITHUB_REPOS.join(', ')}`);
+    setInterval(purgeExpiredRuns, 24 * 60 * 60 * 1000);
+  });
+}
 
 export { app, backfillRepo };

@@ -22,6 +22,44 @@ export function verifyGitHubSignature(
   return crypto.timingSafeEqual(sigBuf, expBuf);
 }
 
+const GITHUB_SEGMENT_RE = /^[a-zA-Z0-9._-]+$/;
+const GITHUB_SHA_RE = /^[0-9a-f]{40}$/i;
+const POSITIVE_INT_RE = /^\d+$/;
+
+export function assertSafeGitHubSegment(value: string, field: string): string {
+  if (!value || value === '.' || value === '..' || !GITHUB_SEGMENT_RE.test(value)) {
+    throw new Error(`Invalid GitHub ${field} segment`);
+  }
+  return encodeURIComponent(value);
+}
+
+export function assertSafeSha(value: string): string {
+  if (!GITHUB_SHA_RE.test(value)) {
+    throw new Error('Invalid GitHub commit SHA');
+  }
+  return encodeURIComponent(value.toLowerCase());
+}
+
+export function assertSafeRunId(value: number | string): number {
+  const str = String(value);
+  const num = Number(str);
+  if (!POSITIVE_INT_RE.test(str) || !Number.isSafeInteger(num) || num <= 0) {
+    throw new Error('Invalid GitHub workflow run ID');
+  }
+  return num;
+}
+
+export function assertSafeGitHubApiUrl(rawUrl: string): string {
+  if (rawUrl.includes('..')) {
+    throw new Error('Path traversal is not allowed in GitHub API URL');
+  }
+  const parsed = new URL(rawUrl);
+  if (parsed.protocol !== 'https:' || parsed.hostname !== 'api.github.com') {
+    throw new Error('Disallowed GitHub API URL origin');
+  }
+  return parsed.toString();
+}
+
 export interface SyncVulnerabilitiesInput {
   repo: string;
   tool: string;

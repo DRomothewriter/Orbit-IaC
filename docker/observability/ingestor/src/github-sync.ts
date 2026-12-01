@@ -11,7 +11,13 @@ import {
   resolveJobDependencies,
   SourceType
 } from './parsers';
-import { syncVulnerabilitiesForTool } from './ingestor-core';
+import {
+  assertSafeGitHubApiUrl,
+  assertSafeGitHubSegment,
+  assertSafeRunId,
+  assertSafeSha,
+  syncVulnerabilitiesForTool
+} from './ingestor-core';
 
 export interface GitHubSyncConfig {
   owner: string;
@@ -19,7 +25,8 @@ export interface GitHubSyncConfig {
 }
 
 async function ghFetch(url: string, token: string): Promise<Response> {
-  return fetch(url, {
+  const safeUrl = assertSafeGitHubApiUrl(url);
+  return fetch(safeUrl, {
     headers: {
       Accept: 'application/vnd.github+json',
       Authorization: `Bearer ${token}`,
@@ -54,6 +61,9 @@ export async function ingestWorkflowRun(
   repo: string,
   run: any
 ): Promise<void> {
+  const safeOwner = assertSafeGitHubSegment(cfg.owner, 'owner');
+  const safeRepo = assertSafeGitHubSegment(repo, 'repo');
+  const safeRunId = assertSafeRunId(run.id);
   const pipelineKey = mapPipelineKey(run.path ?? '', run.name ?? '');
   const prFromRun = Array.isArray(run.pull_requests) && run.pull_requests.length > 0
     ? run.pull_requests[0]
@@ -61,12 +71,13 @@ export async function ingestWorkflowRun(
 
   let prNumber: number | null = prFromRun?.number ?? null;
   let prUrl: string | null = prNumber
-    ? `https://github.com/${cfg.owner}/${repo}/pull/${prNumber}`
+    ? `https://github.com/${safeOwner}/${safeRepo}/pull/${prNumber}`
     : null;
 
   if (!prNumber && run.head_sha) {
+    const safeHeadSha = assertSafeSha(String(run.head_sha));
     const prResp = await ghFetch(
-      `https://api.github.com/repos/${cfg.owner}/${repo}/commits/${run.head_sha}/pulls`,
+      `https://api.github.com/repos/${safeOwner}/${safeRepo}/commits/${safeHeadSha}/pulls`,
       cfg.token
     );
     if (prResp.ok) {
@@ -116,7 +127,7 @@ export async function ingestWorkflowRun(
 
   // Sync Jobs & Steps
   const jobsResp = await ghFetch(
-    `https://api.github.com/repos/${cfg.owner}/${repo}/actions/runs/${run.id}/jobs?per_page=100`,
+    `https://api.github.com/repos/${safeOwner}/${safeRepo}/actions/runs/${safeRunId}/jobs?per_page=100`,
     cfg.token
   );
   if (jobsResp.ok) {
@@ -185,7 +196,7 @@ export async function ingestWorkflowRun(
 
   // Sync Artifacts & Parse Security Reports
   const artifactsResp = await ghFetch(
-    `https://api.github.com/repos/${cfg.owner}/${repo}/actions/runs/${run.id}/artifacts?per_page=100`,
+    `https://api.github.com/repos/${safeOwner}/${safeRepo}/actions/runs/${safeRunId}/artifacts?per_page=100`,
     cfg.token
   );
   if (!artifactsResp.ok) return;
@@ -274,8 +285,11 @@ export async function backfillRepo(
   repo: string,
   perPage = 25
 ): Promise<number> {
+  const safeOwner = assertSafeGitHubSegment(cfg.owner, 'owner');
+  const safeRepo = assertSafeGitHubSegment(repo, 'repo');
+  const safePerPage = assertSafeRunId(perPage);
   const resp = await ghFetch(
-    `https://api.github.com/repos/${cfg.owner}/${repo}/actions/runs?per_page=${perPage}`,
+    `https://api.github.com/repos/${safeOwner}/${safeRepo}/actions/runs?per_page=${safePerPage}`,
     cfg.token
   );
   if (!resp.ok) {

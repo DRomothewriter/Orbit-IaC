@@ -29,7 +29,7 @@ export function computeFingerprint(
 }
 
 function mapSarifSeverity(level?: string, securitySeverity?: string | number): SeverityLevel {
-  const score = securitySeverity !== undefined ? Number(securitySeverity) : NaN;
+  const score = securitySeverity !== undefined ? Number(securitySeverity) : Number.NaN;
   if (!Number.isNaN(score)) {
     if (score >= 9.0) return 'CRITICAL';
     if (score >= 7.0) return 'HIGH';
