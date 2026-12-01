@@ -403,18 +403,28 @@ describe('4. Workflow 3: .github/workflows/release.yml', () => {
     );
     assert.match(
       compose,
+      /image:\s*goacme\/lego:v4\.20\.4/,
+      'docker-compose.observability.yml must pin goacme/lego to v4.20.4 instead of floating :latest'
+    );
+    assert.match(
+      compose,
       /\/lego\s+--path\s+\/etc\/letsencrypt/,
       'docker-compose.observability.yml certbot renew loop must invoke /lego binary explicitly'
     );
     assert.match(
       script,
-      /--dns\.propagation\.disable-ans/,
-      'deploy-observability.sh must pass --dns.propagation.disable-ans to lego'
+      /--dns\.propagation-disable-ans/,
+      'deploy-observability.sh must pass lego v4 flag --dns.propagation-disable-ans'
     );
     assert.match(
+      compose,
+      /--dns\.propagation-disable-ans/,
+      'docker-compose.observability.yml must pass lego v4 flag --dns.propagation-disable-ans'
+    );
+    assert.doesNotMatch(
       script,
-      /--dns\.propagation\.disable-rns/,
-      'deploy-observability.sh must pass --dns.propagation.disable-rns to lego'
+      /--dns\.propagation\.disable-/,
+      'deploy-observability.sh must not use invalid dot-separated propagation flags on lego v4'
     );
     assert.match(
       script,
