@@ -108,6 +108,21 @@ output "github_actions_role_arn" {
   value       = aws_iam_role.github_actions.arn
 }
 
+output "observability_public_ip" {
+  description = "Dirección Elastic IP pública de la instancia de observabilidad"
+  value       = aws_eip.observability_eip.public_ip
+}
+
+output "observability_instance_id" {
+  description = "Identificador de la instancia EC2 que hospeda Grafana y el stack de observabilidad"
+  value       = aws_instance.observability.id
+}
+
+output "observability_url" {
+  description = "URL principal de acceso a Grafana"
+  value       = "https://${local.observability_fqdn}"
+}
+
 
 
 

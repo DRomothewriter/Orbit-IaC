@@ -33,6 +33,13 @@ override_data {
 }
 
 override_data {
+  target = data.aws_ami.ubuntu_24_04_arm64
+  values = {
+    id = "ami-0123456789abcdef1"
+  }
+}
+
+override_data {
   target = data.aws_route53_zone.primary
   values = {
     zone_id = "Z0123456789ABCDEF"
@@ -251,6 +258,73 @@ run "verify_ec2_ecr_read_access" {
   assert {
     condition     = aws_iam_role_policy_attachment.ecr_read_only.policy_arn == "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly"
     error_message = "La instancia EC2 debe tener adjunta la política AmazonEC2ContainerRegistryReadOnly para poder hacer docker pull desde ECR"
+  }
+}
+
+run "verify_observability_ec2_and_storage" {
+  command = plan
+
+  assert {
+    condition     = aws_instance.observability.instance_type == "t4g.small"
+    error_message = "La instancia de observabilidad debe usar t4g.small (ARM64) por defecto"
+  }
+
+  assert {
+    condition     = aws_instance.observability.root_block_device[0].volume_size == 30
+    error_message = "El volumen raíz de observabilidad debe ser de 30 GiB"
+  }
+
+  assert {
+    condition     = aws_instance.observability.root_block_device[0].encrypted == true
+    error_message = "El volumen raíz de observabilidad debe estar cifrado"
+  }
+
+  assert {
+    condition     = aws_instance.observability.metadata_options[0].http_tokens == "required"
+    error_message = "IMDSv2 (http_tokens = required) debe estar habilitado en la instancia de observabilidad"
+  }
+
+  assert {
+    condition     = strcontains(aws_instance.observability.user_data, "/opt/orbit-observability")
+    error_message = "El script user_data debe configurar /opt/orbit-observability"
+  }
+}
+
+run "verify_observability_security_group" {
+  command = plan
+
+  assert {
+    condition     = aws_security_group.observability_sg.name == "orbit-observability-sg-dev"
+    error_message = "El nombre del Security Group de observabilidad debe ser orbit-observability-sg-dev"
+  }
+
+  assert {
+    condition     = length([for r in aws_security_group.observability_sg.ingress : r if r.from_port == 80 && r.to_port == 80]) == 1
+    error_message = "El puerto HTTP 80 debe estar habilitado para validación ACME y redirección HTTPS"
+  }
+
+  assert {
+    condition     = length([for r in aws_security_group.observability_sg.ingress : r if r.from_port == 443 && r.to_port == 443]) == 1
+    error_message = "El puerto HTTPS 443 debe estar habilitado para acceso a Grafana y webhooks"
+  }
+
+  assert {
+    condition     = length([for r in aws_security_group.observability_sg.ingress : r if r.from_port == 10000]) == 0
+    error_message = "La instancia de observabilidad no debe exponer puertos multimedia de Mediasoup"
+  }
+}
+
+run "verify_observability_dns_and_iam" {
+  command = plan
+
+  assert {
+    condition     = aws_route53_record.observability.name == "grafana.diego-romo-dev.com"
+    error_message = "El registro DNS de Grafana debe ser grafana.diego-romo-dev.com"
+  }
+
+  assert {
+    condition     = aws_iam_role.observability_ec2_role.name == "orbit-observability-ec2-role-dev"
+    error_message = "El rol IAM de observabilidad debe llamarse orbit-observability-ec2-role-dev"
   }
 }
 
