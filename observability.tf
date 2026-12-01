@@ -90,6 +90,39 @@ resource "aws_iam_role_policy_attachment" "observability_bundle_read_attachment"
   policy_arn = aws_iam_policy.observability_bundle_read.arn
 }
 
+resource "aws_iam_policy" "observability_route53_acme" {
+  name        = "${var.project_name}-observability-route53-acme-${var.environment}"
+  description = "Permite a Certbot resolver retos DNS-01 ACME en Route 53 sin exponer el puerto 80"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "AllowRoute53DiscoveryForCertbot"
+        Effect = "Allow"
+        Action = [
+          "route53:ListHostedZones",
+          "route53:GetChange"
+        ]
+        Resource = "*"
+      },
+      {
+        Sid    = "AllowRoute53TxtRecordsForAcme"
+        Effect = "Allow"
+        Action = [
+          "route53:ChangeResourceRecordSets"
+        ]
+        Resource = "arn:aws:route53:::hostedzone/${data.aws_route53_zone.primary.zone_id}"
+      }
+    ]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "observability_route53_acme_attachment" {
+  role       = aws_iam_role.observability_ec2_role.name
+  policy_arn = aws_iam_policy.observability_route53_acme.arn
+}
+
 resource "aws_iam_instance_profile" "observability_instance_profile" {
   name = "${var.project_name}-observability-instance-profile-${var.environment}"
   role = aws_iam_role.observability_ec2_role.name
@@ -101,21 +134,13 @@ resource "aws_iam_instance_profile" "observability_instance_profile" {
 }
 
 # ------------------------------------------------------------------------------
-# SECURITY GROUP DE OBSERVABILIDAD (SOLO HTTP/HTTPS, SIN PUERTOS MEDIASOUP)
+# SECURITY GROUP DE OBSERVABILIDAD (SOLO HTTPS 443, SIN PUERTOS MEDIASOUP NI SSH)
 # ------------------------------------------------------------------------------
 
 resource "aws_security_group" "observability_sg" {
   name        = "${var.project_name}-observability-sg-${var.environment}"
-  description = "Reglas de firewall para la plataforma de observabilidad Orbit (HTTP/HTTPS y SSM)"
+  description = "Reglas de firewall para la plataforma de observabilidad Orbit (HTTPS, DNS-01 ACME y SSM)"
   vpc_id      = data.aws_vpc.default.id
-
-  ingress {
-    description = "HTTP public ingress for ACME challenge and HTTPS redirect"
-    from_port   = 80
-    to_port     = 80
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
 
   ingress {
     description = "HTTPS public ingress for Grafana UI and GitHub Webhooks"
@@ -125,23 +150,44 @@ resource "aws_security_group" "observability_sg" {
     cidr_blocks = ["0.0.0.0/0"]
   }
 
-  dynamic "ingress" {
-    for_each = length(var.admin_ssh_cidr) > 0 ? [1] : []
-    content {
-      description = "SSH restricted administrator ingress"
-      from_port   = 22
-      to_port     = 22
-      protocol    = "tcp"
-      cidr_blocks = var.admin_ssh_cidr
-    }
+  egress {
+    description = "HTTPS outbound for AWS SSM, S3, Route53, GitHub API, Docker registries and ACME"
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
   }
 
   egress {
-    description = "Allow all outbound traffic"
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
+    description = "HTTP outbound for apt package repositories and OCSP"
+    from_port   = 80
+    to_port     = 80
+    protocol    = "tcp"
     cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  egress {
+    description = "DNS UDP outbound to VPC resolver"
+    from_port   = 53
+    to_port     = 53
+    protocol    = "udp"
+    cidr_blocks = [data.aws_vpc.default.cidr_block]
+  }
+
+  egress {
+    description = "DNS TCP outbound to VPC resolver"
+    from_port   = 53
+    to_port     = 53
+    protocol    = "tcp"
+    cidr_blocks = [data.aws_vpc.default.cidr_block]
+  }
+
+  egress {
+    description = "NTP outbound to Amazon Time Sync Service"
+    from_port   = 123
+    to_port     = 123
+    protocol    = "udp"
+    cidr_blocks = ["169.254.169.123/32"]
   }
 
   tags = {
@@ -159,6 +205,8 @@ resource "aws_instance" "observability" {
   instance_type               = var.observability_instance_type
   subnet_id                   = data.aws_subnets.default_public.ids[0]
   associate_public_ip_address = false
+  ebs_optimized               = true
+  monitoring                  = true
   iam_instance_profile        = aws_iam_instance_profile.observability_instance_profile.name
 
   vpc_security_group_ids = [

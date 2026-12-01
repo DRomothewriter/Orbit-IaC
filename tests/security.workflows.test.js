@@ -131,7 +131,7 @@ describe('2. Workflow 1: .github/workflows/ci-dev.yml', () => {
         /HIGH,CRITICAL/,
         /docker\/docker-compose\.prod\.yml/,
         /docker\/nginx\//,
-        /github\/codeql-action\/upload-sarif@v3/,
+        /github\/codeql-action\/upload-sarif@v4/,
         /actions\/upload-artifact/,
         /name:\s*['"]?dev-iac-security-reports['"]?/,
         /retention-days:\s*14/,

@@ -60,22 +60,14 @@ GITHUB_WEBHOOK_SECRET=${GITHUB_WEBHOOK_SECRET}
 EOF
 chmod 600 "${ENV_FILE}"
 
-# Inicialización automática de certificado TLS Let's Encrypt en el primer despliegue
+# Inicialización automática de certificado TLS Let's Encrypt vía Route 53 DNS-01 en el primer despliegue
 CERT_PATH="${OBS_DIR}/certbot/conf/live/${GRAFANA_DOMAIN}"
 if [ ! -f "${CERT_PATH}/fullchain.pem" ] || [ ! -f "${CERT_PATH}/privkey.pem" ]; then
-  echo "[Orbit Obs Deploy] Inicializando certificado TLS Let's Encrypt para ${GRAFANA_DOMAIN}..."
-  mkdir -p "${CERT_PATH}" "${OBS_DIR}/certbot/www"
-  openssl req -x509 -nodes -newkey rsa:2048 -days 1 \
-    -keyout "${CERT_PATH}/privkey.pem" \
-    -out "${CERT_PATH}/fullchain.pem" \
-    -subj "/CN=${GRAFANA_DOMAIN}"
-
-  docker compose --env-file "${ENV_FILE}" -f docker-compose.observability.yml up -d nginx
-  sleep 3
-
-  rm -rf "${CERT_PATH}"
+  echo "[Orbit Obs Deploy] Inicializando certificado TLS Let's Encrypt (DNS-01 Route 53) para ${GRAFANA_DOMAIN}..."
+  mkdir -p "${OBS_DIR}/certbot/conf"
   docker compose --env-file "${ENV_FILE}" -f docker-compose.observability.yml run --rm --entrypoint "\
-    certbot certonly --webroot -w /var/www/certbot \
+    certbot certonly --dns-route53 \
+      --dns-route53-propagation-seconds 30 \
       --email ${CERTBOT_EMAIL} \
       -d ${GRAFANA_DOMAIN} \
       --rsa-key-size 4096 \
