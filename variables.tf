@@ -117,7 +117,7 @@ variable "observability_root_volume_size" {
 variable "observability_subdomain" {
   description = "Subdominio donde se expondrá Grafana y el receptor de webhooks"
   type        = string
-  default     = "grafana"
+  default     = "grafana.orbit"
 }
 
 

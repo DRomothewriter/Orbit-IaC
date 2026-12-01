@@ -99,7 +99,7 @@ services:
     security_opt:
       - no-new-privileges:true
     environment:
-      GF_SERVER_ROOT_URL: https://${GRAFANA_DOMAIN:-grafana.diego-romo-dev.com}
+      GF_SERVER_ROOT_URL: https://${GRAFANA_DOMAIN:-grafana.orbit.diego-romo-dev.com}
       GF_SECURITY_ADMIN_USER: ${GF_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GF_ADMIN_PASSWORD:?GF_ADMIN_PASSWORD is required}
       GF_AUTH_GITHUB_ENABLED: "true"

@@ -66,6 +66,30 @@ resource "aws_iam_role_policy_attachment" "observability_parameter_store" {
   policy_arn = aws_iam_policy.parameter_store_read.arn
 }
 
+resource "aws_iam_policy" "observability_bundle_read" {
+  name        = "${var.project_name}-observability-bundle-read-${var.environment}"
+  description = "Permite a la EC2 de observabilidad descargar bundles de dashboards y compose desde S3"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "AllowReadObservabilityBundles"
+        Effect = "Allow"
+        Action = [
+          "s3:GetObject"
+        ]
+        Resource = "${aws_s3_bucket.terraform_state.arn}/observability-bundles/*"
+      }
+    ]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "observability_bundle_read_attachment" {
+  role       = aws_iam_role.observability_ec2_role.name
+  policy_arn = aws_iam_policy.observability_bundle_read.arn
+}
+
 resource "aws_iam_instance_profile" "observability_instance_profile" {
   name = "${var.project_name}-observability-instance-profile-${var.environment}"
   role = aws_iam_role.observability_ec2_role.name
