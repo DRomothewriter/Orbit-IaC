@@ -137,7 +137,7 @@ jobs:
           subject-path: ${{ steps.bundle.outputs.bundle_name }}
 
       - name: Generate GitHub SBOM Attestation
-        uses: actions/attest-sbom@v2
+        uses: actions/attest-sbom@v4
         with:
           subject-path: ${{ steps.bundle.outputs.bundle_name }}
           sbom-path: sbom-cyclonedx-${{ steps.meta.outputs.release_tag }}.json
