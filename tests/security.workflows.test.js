@@ -611,12 +611,15 @@ describe('7. Automated Backend Stack Deployment (Nginx + TLS + Compose)', () => 
     );
   });
 
-  it('docker/scripts/init-ssl.sh uses non-interactive docker compose exec -T for SSM compatibility', () => {
+  it('docker/scripts/init-ssl.sh removes temporary dummy cert before certbot and uses non-interactive docker compose exec -T', () => {
     const content = readRepoFile('docker', 'scripts', 'init-ssl.sh');
-    assert.match(
+    assertMatchesAll(
       content,
-      /docker compose -f docker-compose\.prod\.yml exec -T nginx nginx -s reload/,
-      'init-ssl.sh must pass -T to docker compose exec so it works non-interactively under AWS SSM'
+      [
+        /rm -rf "\$DATA_PATH\/conf\/live\/\$DOMAIN"/,
+        /docker compose -f docker-compose\.prod\.yml exec -T nginx nginx -s reload/,
+      ],
+      'docker/scripts/init-ssl.sh'
     );
   });
 
