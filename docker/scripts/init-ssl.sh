@@ -50,6 +50,6 @@ docker compose -f docker-compose.prod.yml run --rm --entrypoint "\
     --non-interactive" certbot
 
 echo "[Init-SSL] Recargando Nginx con el nuevo certificado..."
-docker compose -f docker-compose.prod.yml exec nginx nginx -s reload
+docker compose -f docker-compose.prod.yml exec -T nginx nginx -s reload
 
 echo "[Init-SSL] Certificado SSL instalado exitosamente para $DOMAIN."

@@ -585,3 +585,76 @@ describe('6. Configs, Rulesets & Policy Script', () => {
     );
   });
 });
+
+describe('7. Automated Backend Stack Deployment (Nginx + TLS + Compose)', () => {
+  it('docker/scripts/deploy-backend.sh exists, is executable, bootstraps TLS if missing, starts full stack, reloads nginx, and validates /health', () => {
+    const scriptPath = repoPath('docker', 'scripts', 'deploy-backend.sh');
+    const content = readRepoFile('docker', 'scripts', 'deploy-backend.sh');
+    const stats = fs.statSync(scriptPath);
+    assert.ok(
+      (stats.mode & 0o111) !== 0,
+      'docker/scripts/deploy-backend.sh must have executable permissions (+x)'
+    );
+
+    assertMatchesAll(
+      content,
+      [
+        /fullchain\.pem/,
+        /privkey\.pem/,
+        /init-ssl\.sh/,
+        /docker compose -f docker-compose\.prod\.yml up -d --remove-orphans/,
+        /docker compose -f docker-compose\.prod\.yml exec -T nginx nginx -s reload/,
+        /api\.orbit\.diego-romo-dev\.com/,
+        /https:\/\/\$\{API_DOMAIN\}\/health/,
+      ],
+      'docker/scripts/deploy-backend.sh'
+    );
+  });
+
+  it('docker/scripts/init-ssl.sh uses non-interactive docker compose exec -T for SSM compatibility', () => {
+    const content = readRepoFile('docker', 'scripts', 'init-ssl.sh');
+    assert.match(
+      content,
+      /docker compose -f docker-compose\.prod\.yml exec -T nginx nginx -s reload/,
+      'init-ssl.sh must pass -T to docker compose exec so it works non-interactively under AWS SSM'
+    );
+  });
+
+  it('docker/.env.production.template documents GOOGLE_CLIENT_ID and GOOGLE_ID', () => {
+    const content = readRepoFile('docker', '.env.production.template');
+    assertMatchesAll(
+      content,
+      [/^GOOGLE_CLIENT_ID=/m, /^GOOGLE_ID=/m],
+      'docker/.env.production.template'
+    );
+  });
+
+  it('release.yml deploys backend infrastructure bundle (compose, nginx, scripts) to backend_instance_id via S3 + SSM', () => {
+    const content = readRepoFile('.github', 'workflows', 'release.yml');
+    assertMatchesAll(
+      content,
+      [
+        /terraform output -raw backend_instance_id/,
+        /backend-bundles\/backend-\$\{RELEASE_TAG\}\.tar\.gz/,
+        /deploy-backend\.sh/,
+      ],
+      'release.yml (backend deploy)'
+    );
+  });
+
+  it('iam.tf and cicd_oidc.tf grant least-privilege S3 access to backend-bundles/*', () => {
+    const iam = readRepoFile('iam.tf');
+    const oidc = readRepoFile('cicd_oidc.tf');
+
+    assertMatchesAll(
+      iam,
+      [/s3:GetObject/, /backend-bundles\/\*/],
+      'iam.tf (backend_bundle_read)'
+    );
+    assertMatchesAll(
+      oidc,
+      [/s3:PutObject/, /backend-bundles\/\*/],
+      'cicd_oidc.tf (backend bundle upload)'
+    );
+  });
+});

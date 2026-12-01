@@ -322,3 +322,91 @@ jobs:
               --output text
             exit 1
           fi
+
+      - name: Deploy Backend Infrastructure (Nginx, Certbot & Compose) to EC2 via AWS SSM
+        working-directory: iac-workdir
+        env:
+          AWS_REGION: ${{ vars.AWS_REGION || 'us-east-2' }}
+          RELEASE_TAG: ${{ needs.build-sign-attest.outputs.release_tag }}
+        run: |
+          BACKEND_INSTANCE_ID=$(terraform output -raw backend_instance_id)
+          STATE_BUCKET=$(terraform output -raw terraform_state_bucket_name)
+          BUNDLE_S3_URI="s3://${STATE_BUCKET}/backend-bundles/backend-${RELEASE_TAG}.tar.gz"
+
+          echo "Packaging docker backend stack (compose, nginx, scripts) for ${BACKEND_INSTANCE_ID}..."
+          tar -czf /tmp/backend-bundle.tar.gz -C docker docker-compose.prod.yml nginx scripts
+          aws s3 cp /tmp/backend-bundle.tar.gz "${BUNDLE_S3_URI}" --region "${AWS_REGION}"
+
+          echo "Waiting for SSM agent to be Online on ${BACKEND_INSTANCE_ID}..."
+          for i in $(seq 1 30); do
+            PING_STATUS=$(aws ssm describe-instance-information \
+              --region "${AWS_REGION}" \
+              --filters "Key=InstanceIds,Values=${BACKEND_INSTANCE_ID}" \
+              --query "InstanceInformationList[0].PingStatus" \
+              --output text 2>/dev/null || echo "None")
+            if [ "${PING_STATUS}" = "Online" ]; then
+              echo "SSM agent is Online."
+              break
+            fi
+            echo "Waiting for SSM agent (${i}/30, status=${PING_STATUS})..."
+            sleep 10
+          done
+
+          COMMAND_ID=$(aws ssm send-command \
+            --region "${AWS_REGION}" \
+            --instance-ids "${BACKEND_INSTANCE_ID}" \
+            --document-name "AWS-RunShellScript" \
+            --comment "Deploy Orbit Backend Infra ${RELEASE_TAG}" \
+            --parameters "commands=[
+              \"set -eu\",
+              \"export PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:\${PATH:-}\",
+              \"if command -v cloud-init >/dev/null 2>&1; then cloud-init status --wait || true; fi\",
+              \"for i in 1 2 3 4 5 6 7 8 9 10 11 12; do command -v aws >/dev/null 2>&1 && command -v docker >/dev/null 2>&1 && break; sleep 5; done\",
+              \"command -v aws >/dev/null 2>&1 || { echo 'aws CLI not found after cloud-init'; exit 127; }\",
+              \"mkdir -p /opt/orbit\",
+              \"aws s3 cp '${BUNDLE_S3_URI}' /tmp/backend-bundle.tar.gz --region '${AWS_REGION}'\",
+              \"tar -xzf /tmp/backend-bundle.tar.gz -C /opt/orbit\",
+              \"rm -f /tmp/backend-bundle.tar.gz\",
+              \"chmod +x /opt/orbit/scripts/init-ssl.sh /opt/orbit/scripts/deploy-backend.sh\",
+              \"AWS_REGION='${AWS_REGION}' bash /opt/orbit/scripts/deploy-backend.sh\"
+            ]" \
+            --query "Command.CommandId" \
+            --output text)
+
+          echo "SSM Command dispatched: ${COMMAND_ID}"
+          STATUS="Pending"
+          for i in $(seq 1 90); do
+            STATUS=$(aws ssm get-command-invocation \
+              --region "${AWS_REGION}" \
+              --command-id "${COMMAND_ID}" \
+              --instance-id "${BACKEND_INSTANCE_ID}" \
+              --query "Status" \
+              --output text 2>/dev/null || echo "Pending")
+            case "${STATUS}" in
+              Pending|InProgress|Delayed)
+                echo "Waiting for SSM command (${i}/90, status=${STATUS})..."
+                sleep 10
+                ;;
+              *)
+                break
+                ;;
+            esac
+          done
+
+          aws ssm get-command-invocation \
+            --region "${AWS_REGION}" \
+            --command-id "${COMMAND_ID}" \
+            --instance-id "${BACKEND_INSTANCE_ID}" \
+            --query "StandardOutputContent" \
+            --output text
+
+          if [ "${STATUS}" != "Success" ]; then
+            echo "::error::Backend infra deploy failed with status: ${STATUS}"
+            aws ssm get-command-invocation \
+              --region "${AWS_REGION}" \
+              --command-id "${COMMAND_ID}" \
+              --instance-id "${BACKEND_INSTANCE_ID}" \
+              --query "StandardErrorContent" \
+              --output text
+            exit 1
+          fi
