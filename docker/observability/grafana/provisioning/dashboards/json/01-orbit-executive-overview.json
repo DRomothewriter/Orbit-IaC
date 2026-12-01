@@ -1,0 +1,142 @@
+{
+  "uid": "orbit-exec-overview",
+  "title": "Orbit Ecosystem — Executive & DORA Overview",
+  "tags": ["orbit", "dora", "cicd", "devsecops"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "1m",
+  "time": { "from": "now-30d", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "repo",
+        "type": "query",
+        "datasource": { "type": "postgres", "uid": "orbit-postgres" },
+        "query": "SELECT DISTINCT repo FROM pipeline_runs ORDER BY 1;",
+        "includeAll": true,
+        "multi": true,
+        "current": { "text": "All", "value": "$__all" }
+      },
+      {
+        "name": "pipeline",
+        "type": "custom",
+        "query": "ci-dev,security-main,release,drift",
+        "includeAll": true,
+        "multi": true,
+        "current": { "text": "All", "value": "$__all" }
+      },
+      {
+        "name": "severity",
+        "type": "custom",
+        "query": "CRITICAL,HIGH,MEDIUM,LOW,INFO",
+        "includeAll": true,
+        "multi": true,
+        "current": { "text": "All", "value": "$__all" }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "DORA: Despliegues a Producción (30d)",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "orbit-postgres" },
+      "targets": [
+        {
+          "rawSql": "SELECT COUNT(*) AS deploys FROM pipeline_runs WHERE repo IN ($repo) AND pipeline_key = 'release' AND conclusion = 'success' AND $__timeFilter(started_at);",
+          "format": "table"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Tasa de Fallo en CI (%)",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "orbit-postgres" },
+      "fieldConfig": { "defaults": { "unit": "percent", "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 15 }, { "color": "red", "value": 30 }] } } },
+      "targets": [
+        {
+          "rawSql": "SELECT ROUND(100.0 * COUNT(*) FILTER (WHERE conclusion = 'failure') / NULLIF(COUNT(*), 0), 1) AS failure_rate FROM pipeline_runs WHERE repo IN ($repo) AND pipeline_key IN ($pipeline) AND $__timeFilter(started_at);",
+          "format": "table"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Duración CI p95 (seg)",
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "orbit-postgres" },
+      "fieldConfig": { "defaults": { "unit": "s" } },
+      "targets": [
+        {
+          "rawSql": "SELECT ROUND(PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY duration_sec)) AS p95_sec FROM pipeline_runs WHERE repo IN ($repo) AND pipeline_key IN ($pipeline) AND duration_sec IS NOT NULL AND $__timeFilter(started_at);",
+          "format": "table"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "MTTR Vulnerabilidades (horas)",
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "orbit-postgres" },
+      "fieldConfig": { "defaults": { "unit": "h" } },
+      "targets": [
+        {
+          "rawSql": "SELECT ROUND(AVG(mttr_seconds) / 3600.0, 1) AS avg_mttr_hours FROM vulnerabilities WHERE repo IN ($repo) AND status = 'FIXED' AND mttr_seconds IS NOT NULL;",
+          "format": "table"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "Salud Actual por Repositorio y Pipeline (Clic para Drill-Down)",
+      "gridPos": { "h": 9, "w": 14, "x": 0, "y": 4 },
+      "datasource": { "type": "postgres", "uid": "orbit-postgres" },
+      "fieldConfig": {
+        "defaults": {
+          "links": [
+            {
+              "title": "Ver detalle de Pipeline y Artefactos",
+              "url": "/d/orbit-cicd-detail?var-repo=${__data.fields.repo}&var-pipeline=${__data.fields.pipeline_key}&var-run_id=${__data.fields.run_id}"
+            }
+          ]
+        }
+      },
+      "targets": [
+        {
+          "rawSql": "SELECT DISTINCT ON (repo, pipeline_key) repo, pipeline_key, run_id, branch, conclusion, duration_sec, started_at FROM pipeline_runs WHERE repo IN ($repo) AND pipeline_key IN ($pipeline) ORDER BY repo, pipeline_key, started_at DESC;",
+          "format": "table"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "barchart",
+      "title": "Vulnerabilidades Abiertas por Severidad (Clic para Trazabilidad)",
+      "gridPos": { "h": 9, "w": 10, "x": 14, "y": 4 },
+      "datasource": { "type": "postgres", "uid": "orbit-postgres" },
+      "fieldConfig": {
+        "defaults": {
+          "links": [
+            {
+              "title": "Explorar Vulnerabilidades",
+              "url": "/d/orbit-devsecops-vulns?var-repo=${repo}&var-severity=${__data.fields.severity}"
+            }
+          ]
+        }
+      },
+      "targets": [
+        {
+          "rawSql": "SELECT severity, COUNT(*) AS open_count FROM vulnerabilities WHERE repo IN ($repo) AND severity IN ($severity) AND status = 'OPEN' GROUP BY severity ORDER BY CASE severity WHEN 'CRITICAL' THEN 1 WHEN 'HIGH' THEN 2 WHEN 'MEDIUM' THEN 3 WHEN 'LOW' THEN 4 ELSE 5 END;",
+          "format": "table"
+        }
+      ]
+    }
+  ]
+}
