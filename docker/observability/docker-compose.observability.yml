@@ -138,12 +138,10 @@ services:
     container_name: orbit-obs-nginx
     restart: unless-stopped
     ports:
-      - "80:80"
       - "443:443"
     volumes:
       - ./nginx/conf.d:/etc/nginx/conf.d:ro
       - ./certbot/conf:/etc/letsencrypt:ro
-      - ./certbot/www:/var/www/certbot:ro
     depends_on:
       - grafana
       - ingestor
@@ -156,13 +154,15 @@ services:
         max-file: "3"
 
   certbot:
-    image: certbot/certbot:latest
+    image: goacme/lego:latest
     container_name: orbit-obs-certbot
     restart: unless-stopped
+    environment:
+      AWS_REGION: ${AWS_REGION:-us-east-2}
+      AWS_HOSTED_ZONE_ID: ${AWS_HOSTED_ZONE_ID:-}
     volumes:
       - ./certbot/conf:/etc/letsencrypt
-      - ./certbot/www:/var/www/certbot
-    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done;'"
+    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do sleep 12h & wait $${!}; lego --path /etc/letsencrypt --dns route53 --domains ${GRAFANA_DOMAIN:-grafana.orbit.diego-romo-dev.com} --email ${CERTBOT_EMAIL:-admin@diego-romo-dev.com} --accept-tos renew --days 30; done;'"
     networks:
       - observability_net
 

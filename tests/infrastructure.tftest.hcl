@@ -19,6 +19,14 @@ variables {
 }
 
 override_data {
+  target = data.aws_vpc.default
+  values = {
+    id         = "vpc-0123456789abcdef0"
+    cidr_block = "172.31.0.0/16"
+  }
+}
+
+override_data {
   target = data.aws_subnets.default_public
   values = {
     ids = ["subnet-0123456789abcdef0"]
@@ -285,6 +293,16 @@ run "verify_observability_ec2_and_storage" {
   }
 
   assert {
+    condition     = aws_instance.observability.ebs_optimized == true
+    error_message = "La instancia de observabilidad debe tener ebs_optimized habilitado"
+  }
+
+  assert {
+    condition     = aws_instance.observability.monitoring == true
+    error_message = "La instancia de observabilidad debe tener monitoreo detallado habilitado"
+  }
+
+  assert {
     condition     = strcontains(aws_instance.observability.user_data, "/opt/orbit-observability")
     error_message = "El script user_data debe configurar /opt/orbit-observability"
   }
@@ -299,8 +317,13 @@ run "verify_observability_security_group" {
   }
 
   assert {
-    condition     = length([for r in aws_security_group.observability_sg.ingress : r if r.from_port == 80 && r.to_port == 80]) == 1
-    error_message = "El puerto HTTP 80 debe estar habilitado para validación ACME y redirección HTTPS"
+    condition     = length([for r in aws_security_group.observability_sg.ingress : r if r.from_port == 80 && r.to_port == 80]) == 0
+    error_message = "El puerto HTTP 80 no debe exponerse al usar validación ACME DNS-01 con Route 53"
+  }
+
+  assert {
+    condition     = length([for r in aws_security_group.observability_sg.ingress : r if r.from_port == 22 && r.to_port == 22]) == 0
+    error_message = "El puerto SSH 22 no debe exponerse en observabilidad (administración vía AWS SSM)"
   }
 
   assert {
