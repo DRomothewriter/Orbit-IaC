@@ -129,7 +129,8 @@ jobs:
             --certificate-identity-regexp="^https://github\.com/${REPO}/\.github/workflows/release\.yml@refs/.*$" \
             --certificate-oidc-issuer="https://token.actions.githubusercontent.com" \
             "$BUNDLE_NAME" \
-            > "cosign-verify-${RELEASE_TAG}.txt"
+            > "cosign-verify-${RELEASE_TAG}.txt" 2>&1
+          cat "cosign-verify-${RELEASE_TAG}.txt"
 
       - name: Generate GitHub Build Provenance Attestation (SLSA)
         uses: actions/attest-build-provenance@v4
