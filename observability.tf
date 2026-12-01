@@ -131,10 +131,11 @@ resource "aws_security_group" "observability_sg" {
 # ------------------------------------------------------------------------------
 
 resource "aws_instance" "observability" {
-  ami                  = data.aws_ami.ubuntu_24_04_arm64.id
-  instance_type        = var.observability_instance_type
-  subnet_id            = data.aws_subnets.default_public.ids[0]
-  iam_instance_profile = aws_iam_instance_profile.observability_instance_profile.name
+  ami                         = data.aws_ami.ubuntu_24_04_arm64.id
+  instance_type               = var.observability_instance_type
+  subnet_id                   = data.aws_subnets.default_public.ids[0]
+  associate_public_ip_address = false
+  iam_instance_profile        = aws_iam_instance_profile.observability_instance_profile.name
 
   vpc_security_group_ids = [
     aws_security_group.observability_sg.id
