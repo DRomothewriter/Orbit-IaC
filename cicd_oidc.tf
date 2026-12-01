@@ -181,14 +181,17 @@ resource "aws_iam_policy" "github_actions_policy" {
         ]
         Resource = "*"
       },
-      # 4. Publicación de bundles de observabilidad (Grafana/Dashboards/Ingestor) para despliegue SSM
+      # 4. Publicación de bundles de despliegue (observabilidad y backend) para despliegue SSM
       {
-        Sid    = "AllowObservabilityBundleUpload"
+        Sid    = "AllowDeploymentBundleUpload"
         Effect = "Allow"
         Action = [
           "s3:PutObject"
         ]
-        Resource = "${aws_s3_bucket.terraform_state.arn}/observability-bundles/*"
+        Resource = [
+          "${aws_s3_bucket.terraform_state.arn}/observability-bundles/*",
+          "${aws_s3_bucket.terraform_state.arn}/backend-bundles/*"
+        ]
       }
     ]
   })

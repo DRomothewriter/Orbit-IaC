@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# ==============================================================================
+# ORBIT BACKEND - DESPLIEGUE AUTOMATIZADO EN EC2 (NGINX + TLS + BACKEND)
+# ==============================================================================
+APP_DIR="/opt/orbit"
+AWS_REGION="${AWS_REGION:-us-east-2}"
+API_DOMAIN="${API_DOMAIN:-api.orbit.diego-romo-dev.com}"
+HEALTH_URL="https://${API_DOMAIN}/health"
+CERT_DIR="${APP_DIR}/certbot/conf/live/${API_DOMAIN}"
+
+cd "${APP_DIR}"
+
+if [ ! -f "${APP_DIR}/.env.production" ]; then
+  echo "::error::No se encontró ${APP_DIR}/.env.production en la instancia EC2."
+  exit 1
+fi
+
+# Cargar ECR_REGISTRY si está disponible en .env o .env.production
+if [ -z "${ECR_REGISTRY:-}" ]; then
+  if [ -f "${APP_DIR}/.env" ]; then
+    ECR_REGISTRY=$(grep -E '^ECR_REGISTRY=' "${APP_DIR}/.env" | tail -n 1 | cut -d= -f2- | tr -d '\r' || true)
+  fi
+  if [ -z "${ECR_REGISTRY:-}" ]; then
+    ECR_REGISTRY=$(grep -E '^ECR_REGISTRY=' "${APP_DIR}/.env.production" | tail -n 1 | cut -d= -f2- | tr -d '\r' || true)
+  fi
+fi
+
+if [ -n "${ECR_REGISTRY:-}" ]; then
+  echo "[Orbit Backend Deploy] Autenticando Docker en Amazon ECR (${ECR_REGISTRY})..."
+  aws ecr get-login-password --region "${AWS_REGION}" | docker login --username AWS --password-stdin "${ECR_REGISTRY}"
+  echo "[Orbit Backend Deploy] Descargando imagen más reciente del backend..."
+  docker compose -f docker-compose.prod.yml pull backend
+fi
+
+# Bootstrap automático de certificados Let's Encrypt si aún no existen
+if [ ! -f "${CERT_DIR}/fullchain.pem" ] || [ ! -f "${CERT_DIR}/privkey.pem" ]; then
+  echo "[Orbit Backend Deploy] No se encontraron certificados TLS en ${CERT_DIR}; ejecutando scripts/init-ssl.sh..."
+  chmod +x "${APP_DIR}/scripts/init-ssl.sh"
+  bash "${APP_DIR}/scripts/init-ssl.sh"
+fi
+
+echo "[Orbit Backend Deploy] Levantando stack completo (backend, nginx, certbot)..."
+docker compose -f docker-compose.prod.yml up -d --remove-orphans
+
+echo "[Orbit Backend Deploy] Recargando configuración de Nginx..."
+docker compose -f docker-compose.prod.yml exec -T nginx nginx -s reload || true
+
+echo "[Orbit Backend Deploy] Verificando endpoint público ${HEALTH_URL}..."
+HEALTH_OK=false
+for i in $(seq 1 12); do
+  if curl -fsS --max-time 5 "${HEALTH_URL}" >/dev/null 2>&1; then
+    HEALTH_OK=true
+    break
+  fi
+  echo "[Orbit Backend Deploy] Esperando respuesta HTTPS en ${HEALTH_URL} (${i}/12)..."
+  sleep 5
+done
+
+docker compose -f docker-compose.prod.yml ps
+
+if [ "${HEALTH_OK}" != "true" ]; then
+  echo "::error::El endpoint público ${HEALTH_URL} no respondió 200 OK tras el despliegue."
+  docker compose -f docker-compose.prod.yml logs --tail 50 nginx backend || true
+  exit 1
+fi
+
+docker image prune -f
+echo "[Orbit Backend Deploy] Despliegue completado y verificado exitosamente en ${HEALTH_URL}!"
