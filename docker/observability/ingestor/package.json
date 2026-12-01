@@ -1,0 +1,28 @@
+{
+  "name": "orbit-observability-ingestor",
+  "version": "1.0.0",
+  "description": "GitHub Actions, SARIF/JSON/XML Vulnerability & Artifact Ingestor for Orbit Grafana",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "backfill": "node dist/cli-backfill.js",
+    "test": "jest --runInBand"
+  },
+  "dependencies": {
+    "adm-zip": "^0.6.1",
+    "express": "^4.21.2",
+    "pg": "^8.13.1",
+    "prom-client": "^15.1.3"
+  },
+  "devDependencies": {
+    "@types/adm-zip": "^0.5.5",
+    "@types/express": "^5.0.0",
+    "@types/jest": "^29.5.14",
+    "@types/node": "^22.10.2",
+    "@types/pg": "^8.11.10",
+    "jest": "^29.7.0",
+    "ts-jest": "^29.2.5",
+    "typescript": "^5.7.2"
+  }
+}

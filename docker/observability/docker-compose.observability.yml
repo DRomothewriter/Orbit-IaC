@@ -1,0 +1,177 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: orbit-obs-postgres
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-orbit_observability}
+      POSTGRES_USER: ${POSTGRES_USER:-orbit_obs}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-orbit_obs} -d ${POSTGRES_DB:-orbit_observability}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - observability_net
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: orbit-obs-prometheus
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=90d"
+      - "--web.enable-lifecycle"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    networks:
+      - observability_net
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  loki:
+    image: grafana/loki:3.3.2
+    container_name: orbit-obs-loki
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    command: -config.file=/etc/loki/loki-config.yml
+    volumes:
+      - ./loki/loki-config.yml:/etc/loki/loki-config.yml:ro
+      - loki_data:/loki
+    networks:
+      - observability_net
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  ingestor:
+    build:
+      context: ./ingestor
+      dockerfile: Dockerfile
+    container_name: orbit-obs-ingestor
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      PORT: "4000"
+      DATABASE_URL: postgresql://${POSTGRES_USER:-orbit_obs}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-orbit_observability}
+      GITHUB_OWNER: ${GITHUB_OWNER:-DRomothewriter}
+      GITHUB_REPOS: ${GITHUB_REPOS:-Orbit-Backend,Orbit-Frontend,Orbit-IaC}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:?GITHUB_TOKEN is required}
+      GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:?GITHUB_WEBHOOK_SECRET is required}
+      RUN_RETENTION_DAYS: "90"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - observability_net
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    container_name: orbit-obs-grafana
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      GF_SERVER_ROOT_URL: https://${GRAFANA_DOMAIN:-grafana.orbit.diego-romo-dev.com}
+      GF_SECURITY_ADMIN_USER: ${GF_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GF_ADMIN_PASSWORD:?GF_ADMIN_PASSWORD is required}
+      GF_AUTH_GITHUB_ENABLED: "true"
+      GF_AUTH_GITHUB_ALLOW_SIGN_UP: "true"
+      GF_AUTH_GITHUB_AUTO_LOGIN: "false"
+      GF_AUTH_GITHUB_CLIENT_ID: ${GF_AUTH_GITHUB_CLIENT_ID:-}
+      GF_AUTH_GITHUB_CLIENT_SECRET: ${GF_AUTH_GITHUB_CLIENT_SECRET:-}
+      GF_AUTH_GITHUB_SCOPES: "user:email,read:org"
+      GF_AUTH_GITHUB_ALLOWED_ORGANIZATIONS: ${GF_AUTH_GITHUB_ALLOWED_ORGS:-}
+      GF_AUTH_GITHUB_ALLOW_ASSIGN_GRAFANA_ADMIN: "true"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      ORBIT_OBS_PG_HOST: postgres:5432
+      ORBIT_OBS_PG_DB: ${POSTGRES_DB:-orbit_observability}
+      ORBIT_OBS_PG_USER: ${POSTGRES_USER:-orbit_obs}
+      ORBIT_OBS_PG_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      prometheus:
+        condition: service_started
+    networks:
+      - observability_net
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  nginx:
+    image: nginx:alpine
+    container_name: orbit-obs-nginx
+    restart: unless-stopped
+    ports:
+      - "443:443"
+    volumes:
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./certbot/conf:/etc/letsencrypt:ro
+    depends_on:
+      - grafana
+      - ingestor
+    networks:
+      - observability_net
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  certbot:
+    image: goacme/lego:latest
+    container_name: orbit-obs-certbot
+    restart: unless-stopped
+    environment:
+      AWS_REGION: ${AWS_REGION:-us-east-2}
+      AWS_HOSTED_ZONE_ID: ${AWS_HOSTED_ZONE_ID:-}
+    volumes:
+      - ./certbot/conf:/etc/letsencrypt
+    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do sleep 12h & wait $${!}; lego --path /etc/letsencrypt --dns route53 --domains ${GRAFANA_DOMAIN:-grafana.orbit.diego-romo-dev.com} --email ${CERTBOT_EMAIL:-admin@diego-romo-dev.com} --accept-tos renew --days 30; done;'"
+    networks:
+      - observability_net
+
+volumes:
+  postgres_data:
+  prometheus_data:
+  loki_data:
+  grafana_data:
+
+networks:
+  observability_net:
+    driver: bridge

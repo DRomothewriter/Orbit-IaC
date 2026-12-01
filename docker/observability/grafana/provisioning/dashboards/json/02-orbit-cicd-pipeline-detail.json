@@ -1,0 +1,128 @@
+{
+  "uid": "orbit-cicd-detail",
+  "title": "Orbit CI/CD — Pipeline Execution, Job Order & Artifacts",
+  "tags": ["orbit", "cicd", "pipelines", "artifacts"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-30d", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "repo",
+        "type": "query",
+        "datasource": { "type": "postgres", "uid": "orbit-postgres" },
+        "query": "SELECT DISTINCT repo FROM pipeline_runs ORDER BY 1;",
+        "includeAll": true,
+        "multi": true,
+        "current": { "text": "All", "value": "$__all" }
+      },
+      {
+        "name": "pipeline",
+        "type": "custom",
+        "query": "ci-dev,security-main,release,drift",
+        "includeAll": true,
+        "multi": true,
+        "current": { "text": "All", "value": "$__all" }
+      },
+      {
+        "name": "branch",
+        "type": "query",
+        "datasource": { "type": "postgres", "uid": "orbit-postgres" },
+        "query": "SELECT DISTINCT branch FROM pipeline_runs WHERE repo IN ($repo) ORDER BY 1;",
+        "includeAll": true,
+        "multi": true,
+        "current": { "text": "All", "value": "$__all" }
+      },
+      {
+        "name": "run_id",
+        "type": "query",
+        "datasource": { "type": "postgres", "uid": "orbit-postgres" },
+        "query": "SELECT run_id FROM pipeline_runs WHERE repo IN ($repo) AND pipeline_key IN ($pipeline) AND branch IN ($branch) ORDER BY started_at DESC LIMIT 50;",
+        "includeAll": false,
+        "multi": false
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "state-timeline",
+      "title": "Orden de Ejecución y Paralelismo de Jobs (Run $run_id)",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "orbit-postgres" },
+      "targets": [
+        {
+          "rawSql": "SELECT started_at AS time, job_name, COALESCE(conclusion, status) AS state FROM pipeline_jobs WHERE run_id = $run_id AND started_at IS NOT NULL ORDER BY started_at ASC;",
+          "format": "table"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "table",
+      "title": "Detalle de Jobs, Dependencias (needs) y Etapa Exacta de Fallo",
+      "gridPos": { "h": 8, "w": 14, "x": 0, "y": 8 },
+      "datasource": { "type": "postgres", "uid": "orbit-postgres" },
+      "fieldConfig": {
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "html_url" },
+            "properties": [
+              {
+                "id": "links",
+                "value": [{ "title": "Abrir logs en GitHub", "url": "${__value.raw}", "targetBlank": true }]
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "rawSql": "SELECT job_name, array_to_string(needs_jobs, ', ') AS depends_on, conclusion, duration_sec, failed_step_number, failed_step_name, html_url FROM pipeline_jobs WHERE run_id = $run_id ORDER BY started_at ASC;",
+          "format": "table"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "table",
+      "title": "Artefactos Generados (Descarga Directa en GitHub)",
+      "gridPos": { "h": 8, "w": 10, "x": 14, "y": 8 },
+      "datasource": { "type": "postgres", "uid": "orbit-postgres" },
+      "fieldConfig": {
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "github_url" },
+            "properties": [
+              {
+                "id": "links",
+                "value": [{ "title": "Descargar Artefacto", "url": "${__value.raw}", "targetBlank": true }]
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "rawSql": "SELECT name, category, ROUND(size_bytes / 1024.0, 1) AS size_kb, expired, expires_at, github_url FROM pipeline_artifacts WHERE run_id = $run_id ORDER BY category, name;",
+          "format": "table"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "barchart",
+      "title": "Tasa de Fallo y Duración p95 por Job (Histórico)",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 16 },
+      "datasource": { "type": "postgres", "uid": "orbit-postgres" },
+      "targets": [
+        {
+          "rawSql": "SELECT j.job_name, COUNT(*) FILTER (WHERE j.conclusion = 'failure') AS failures, ROUND(PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY j.duration_sec)) AS p95_sec FROM pipeline_jobs j JOIN pipeline_runs r ON r.run_id = j.run_id WHERE r.repo IN ($repo) AND r.pipeline_key IN ($pipeline) AND $__timeFilter(r.started_at) GROUP BY j.job_name ORDER BY failures DESC, p95_sec DESC;",
+          "format": "table"
+        }
+      ]
+    }
+  ]
+}

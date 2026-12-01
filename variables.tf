@@ -102,6 +102,24 @@ variable "ecr_image_retention_count" {
   default     = 5
 }
 
+variable "observability_instance_type" {
+  description = "Tipo de instancia EC2 ARM64 para la plataforma de observabilidad (Grafana, PostgreSQL, Prometheus, Loki)"
+  type        = string
+  default     = "t4g.small"
+}
+
+variable "observability_root_volume_size" {
+  description = "Tamaño en GiB del volumen EBS raíz (gp3) para la instancia de observabilidad"
+  type        = number
+  default     = 30
+}
+
+variable "observability_subdomain" {
+  description = "Subdominio donde se expondrá Grafana y el receptor de webhooks"
+  type        = string
+  default     = "grafana.orbit"
+}
+
 
 
 

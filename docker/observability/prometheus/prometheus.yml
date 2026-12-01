@@ -1,0 +1,18 @@
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+
+scrape_configs:
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: "orbit-observability-ingestor"
+    static_configs:
+      - targets: ["ingestor:4000"]
+    metrics_path: "/metrics"
+
+  # Fase 2 (SRE): Descomentar cuando Grafana Alloy / node_exporter esté activo en EC2 Backend
+  # - job_name: "orbit-backend-prod"
+  #   static_configs:
+  #     - targets: ["api.orbit.diego-romo-dev.com:9100"]

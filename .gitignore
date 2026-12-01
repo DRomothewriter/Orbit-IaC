@@ -29,3 +29,8 @@ terraform.rc
 # OS files
 .DS_Store
 Thumbs.db
+
+# Observability Ingestor build/deps and local env
+**/node_modules/
+docker/observability/ingestor/dist/
+docker/observability/.env.observability

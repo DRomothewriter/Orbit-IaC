@@ -1,0 +1,130 @@
+{
+  "uid": "orbit-devsecops-vulns",
+  "title": "Orbit DevSecOps — Vulnerabilities & PR Traceability",
+  "tags": ["orbit", "devsecops", "vulnerabilities", "sarif"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "1m",
+  "time": { "from": "now-90d", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "repo",
+        "type": "query",
+        "datasource": { "type": "postgres", "uid": "orbit-postgres" },
+        "query": "SELECT DISTINCT repo FROM vulnerabilities ORDER BY 1;",
+        "includeAll": true,
+        "multi": true,
+        "current": { "text": "All", "value": "$__all" }
+      },
+      {
+        "name": "tool",
+        "type": "query",
+        "datasource": { "type": "postgres", "uid": "orbit-postgres" },
+        "query": "SELECT DISTINCT tool FROM vulnerabilities ORDER BY 1;",
+        "includeAll": true,
+        "multi": true,
+        "current": { "text": "All", "value": "$__all" }
+      },
+      {
+        "name": "severity",
+        "type": "custom",
+        "query": "CRITICAL,HIGH,MEDIUM,LOW,INFO",
+        "includeAll": true,
+        "multi": true,
+        "current": { "text": "All", "value": "$__all" }
+      },
+      {
+        "name": "status",
+        "type": "custom",
+        "query": "OPEN,FIXED,DISMISSED",
+        "includeAll": true,
+        "multi": true,
+        "current": { "text": "All", "value": "$__all" }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Vulnerabilidades Abiertas",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "orbit-postgres" },
+      "targets": [
+        {
+          "rawSql": "SELECT COUNT(*) FROM vulnerabilities WHERE repo IN ($repo) AND tool IN ($tool) AND severity IN ($severity) AND status = 'OPEN';",
+          "format": "table"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Critical / High Abiertas",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "orbit-postgres" },
+      "fieldConfig": { "defaults": { "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "red", "value": 1 }] } } },
+      "targets": [
+        {
+          "rawSql": "SELECT COUNT(*) FROM vulnerabilities WHERE repo IN ($repo) AND tool IN ($tool) AND severity IN ('CRITICAL', 'HIGH') AND status = 'OPEN';",
+          "format": "table"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Resueltas (Últimos 30d)",
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "orbit-postgres" },
+      "targets": [
+        {
+          "rawSql": "SELECT COUNT(*) FROM vulnerabilities WHERE repo IN ($repo) AND tool IN ($tool) AND status = 'FIXED' AND resolved_at >= NOW() - INTERVAL '30 days';",
+          "format": "table"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "MTTR Promedio (horas)",
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "orbit-postgres" },
+      "fieldConfig": { "defaults": { "unit": "h" } },
+      "targets": [
+        {
+          "rawSql": "SELECT ROUND(AVG(mttr_seconds) / 3600.0, 1) FROM vulnerabilities WHERE repo IN ($repo) AND tool IN ($tool) AND status = 'FIXED' AND mttr_seconds IS NOT NULL;",
+          "format": "table"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "Inventario Unificado de Vulnerabilidades y Trazabilidad de Resolución (PR)",
+      "gridPos": { "h": 14, "w": 24, "x": 0, "y": 4 },
+      "datasource": { "type": "postgres", "uid": "orbit-postgres" },
+      "fieldConfig": {
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "resolved_pr_url" },
+            "properties": [
+              {
+                "id": "links",
+                "value": [{ "title": "Abrir PR de resolución", "url": "${__value.raw}", "targetBlank": true }]
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "rawSql": "SELECT repo, tool, source_type, severity, status, rule_id, COALESCE(cve_id, '-') AS cve_id, COALESCE(package_name, file_path, '-') AS target, first_seen_at, CASE WHEN status = 'FIXED' AND mttr_seconds IS NOT NULL THEN ROUND(mttr_seconds / 3600.0, 1) || 'h' ELSE ROUND(EXTRACT(EPOCH FROM (NOW() - first_seen_at)) / 3600.0, 1) || 'h (abierta)' END AS age_or_mttr, COALESCE('#' || resolved_pr_number::TEXT, 'Sin resolver') AS resolved_pr, resolved_pr_url FROM vulnerabilities WHERE repo IN ($repo) AND tool IN ($tool) AND severity IN ($severity) AND status IN ($status) ORDER BY CASE status WHEN 'OPEN' THEN 1 ELSE 2 END, CASE severity WHEN 'CRITICAL' THEN 1 WHEN 'HIGH' THEN 2 WHEN 'MEDIUM' THEN 3 WHEN 'LOW' THEN 4 ELSE 5 END, first_seen_at DESC;",
+          "format": "table"
+        }
+      ]
+    }
+  ]
+}
