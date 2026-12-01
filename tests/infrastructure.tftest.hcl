@@ -293,6 +293,11 @@ run "verify_observability_ec2_and_storage" {
   }
 
   assert {
+    condition     = aws_instance.observability.metadata_options[0].http_put_response_hop_limit == 2
+    error_message = "http_put_response_hop_limit debe ser 2 para permitir que contenedores Docker (lego/certbot) usen IMDSv2"
+  }
+
+  assert {
     condition     = aws_instance.observability.ebs_optimized == true
     error_message = "La instancia de observabilidad debe tener ebs_optimized habilitado"
   }

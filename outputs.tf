@@ -123,6 +123,11 @@ output "observability_url" {
   value       = "https://${local.observability_fqdn}"
 }
 
+output "route53_zone_id" {
+  description = "ID de la Hosted Zone principal de Route 53 (usada por ACME DNS-01 con lego)"
+  value       = data.aws_route53_zone.primary.zone_id
+}
+
 
 
 

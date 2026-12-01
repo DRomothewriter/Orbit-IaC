@@ -6,6 +6,7 @@ set -euo pipefail
 # ==============================================================================
 OBS_DIR="/opt/orbit-observability"
 AWS_REGION="${AWS_REGION:-us-east-2}"
+AWS_HOSTED_ZONE_ID="${AWS_HOSTED_ZONE_ID:-}"
 GRAFANA_DOMAIN="${GRAFANA_DOMAIN:-grafana.orbit.diego-romo-dev.com}"
 CERTBOT_EMAIL="${CERTBOT_EMAIL:-diego.romo.dev@gmail.com}"
 ENV_FILE="${OBS_DIR}/.env.observability"
@@ -45,6 +46,8 @@ fi
 
 cat <<EOF > "${ENV_FILE}"
 AWS_REGION=${AWS_REGION}
+AWS_HOSTED_ZONE_ID=${AWS_HOSTED_ZONE_ID}
+AWS_WAIT_FOR_RECORD_SETS_CHANGED=true
 GRAFANA_DOMAIN=${GRAFANA_DOMAIN}
 POSTGRES_DB=orbit_observability
 POSTGRES_USER=orbit_obs
@@ -71,6 +74,8 @@ if [ ! -f "${CERT_PATH}/${GRAFANA_DOMAIN}.crt" ] || [ ! -f "${CERT_PATH}/${GRAFA
     certbot \
     --path /etc/letsencrypt \
     --dns route53 \
+    --dns.propagation.disable-ans \
+    --dns.propagation.disable-rns \
     --email "${CERTBOT_EMAIL}" \
     --domains "${GRAFANA_DOMAIN}" \
     --key-type rsa4096 \
