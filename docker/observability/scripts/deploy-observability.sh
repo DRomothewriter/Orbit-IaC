@@ -74,8 +74,7 @@ if [ ! -f "${CERT_PATH}/${GRAFANA_DOMAIN}.crt" ] || [ ! -f "${CERT_PATH}/${GRAFA
     certbot \
     --path /etc/letsencrypt \
     --dns route53 \
-    --dns.propagation.disable-ans \
-    --dns.propagation.disable-rns \
+    --dns.propagation-disable-ans \
     --email "${CERTBOT_EMAIL}" \
     --domains "${GRAFANA_DOMAIN}" \
     --key-type rsa4096 \

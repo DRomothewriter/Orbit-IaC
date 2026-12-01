@@ -154,7 +154,7 @@ services:
         max-file: "3"
 
   certbot:
-    image: goacme/lego:latest
+    image: goacme/lego:v4.20.4
     container_name: orbit-obs-certbot
     restart: unless-stopped
     environment:
@@ -166,7 +166,7 @@ services:
     entrypoint:
       - /bin/sh
       - -c
-      - "trap exit TERM; while :; do sleep 12h & wait $${!}; /lego --path /etc/letsencrypt --dns route53 --dns.propagation.disable-ans --dns.propagation.disable-rns --domains ${GRAFANA_DOMAIN:-grafana.orbit.diego-romo-dev.com} --email ${CERTBOT_EMAIL:-admin@diego-romo-dev.com} --accept-tos renew --days 30; done;"
+      - "trap exit TERM; while :; do sleep 12h & wait $${!}; /lego --path /etc/letsencrypt --dns route53 --dns.propagation-disable-ans --domains ${GRAFANA_DOMAIN:-grafana.orbit.diego-romo-dev.com} --email ${CERTBOT_EMAIL:-admin@diego-romo-dev.com} --accept-tos renew --days 30; done;"
     networks:
       - observability_net
 
