@@ -44,6 +44,7 @@ if [ -z "${POSTGRES_PASSWORD}" ] || [ -z "${GF_ADMIN_PASSWORD}" ] || [ -z "${GIT
 fi
 
 cat <<EOF > "${ENV_FILE}"
+AWS_REGION=${AWS_REGION}
 GRAFANA_DOMAIN=${GRAFANA_DOMAIN}
 POSTGRES_DB=orbit_observability
 POSTGRES_USER=orbit_obs
@@ -65,14 +66,16 @@ CERT_PATH="${OBS_DIR}/certbot/conf/certificates"
 if [ ! -f "${CERT_PATH}/${GRAFANA_DOMAIN}.crt" ] || [ ! -f "${CERT_PATH}/${GRAFANA_DOMAIN}.key" ]; then
   echo "[Orbit Obs Deploy] Inicializando certificado TLS Let's Encrypt (DNS-01 Route 53 con lego) para ${GRAFANA_DOMAIN}..."
   mkdir -p "${OBS_DIR}/certbot/conf"
-  docker compose --env-file "${ENV_FILE}" -f docker-compose.observability.yml run --rm --entrypoint "\
-    lego --path /etc/letsencrypt \
-      --dns route53 \
-      --email ${CERTBOT_EMAIL} \
-      --domains ${GRAFANA_DOMAIN} \
-      --key-type rsa4096 \
-      --accept-tos \
-      run" certbot
+  docker compose --env-file "${ENV_FILE}" -f docker-compose.observability.yml run --rm \
+    --entrypoint lego \
+    certbot \
+    --path /etc/letsencrypt \
+    --dns route53 \
+    --email "${CERTBOT_EMAIL}" \
+    --domains "${GRAFANA_DOMAIN}" \
+    --key-type rsa4096 \
+    --accept-tos \
+    run
 fi
 
 echo "[Orbit Obs Deploy] Levantando/actualizando stack de observabilidad y dashboards..."
