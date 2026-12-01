@@ -90,7 +90,7 @@ resource "aws_iam_role" "github_actions" {
             "token.actions.githubusercontent.com:sub" = flatten([
               for repo in var.github_repositories : [
                 "repo:${var.github_org_or_user}/${repo}:*",
-                "repo:${var.github_org_or_user}*:${repo}*:*"
+                "repo:${var.github_org_or_user}*/${repo}*:*"
               ]
             ])
           }
