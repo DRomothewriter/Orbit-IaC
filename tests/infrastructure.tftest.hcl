@@ -326,6 +326,11 @@ run "verify_observability_dns_and_iam" {
     condition     = aws_iam_role.observability_ec2_role.name == "orbit-observability-ec2-role-dev"
     error_message = "El rol IAM de observabilidad debe llamarse orbit-observability-ec2-role-dev"
   }
+
+  assert {
+    condition     = aws_iam_policy.observability_bundle_read.name == "orbit-observability-bundle-read-dev"
+    error_message = "La política IAM para leer bundles de observabilidad desde S3 debe llamarse orbit-observability-bundle-read-dev"
+  }
 }
 
 

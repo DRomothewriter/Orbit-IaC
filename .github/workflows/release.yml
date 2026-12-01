@@ -72,7 +72,7 @@ jobs:
           RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
         run: |
           BUNDLE_NAME="orbit-iac-${RELEASE_TAG}.tar.gz"
-          tar -czf "$BUNDLE_NAME" *.tf .terraform.lock.hcl docker/ user_data.sh
+          tar -czf "$BUNDLE_NAME" *.tf .terraform.lock.hcl docker/ user_data.sh observability_user_data.sh
           echo "bundle_name=$BUNDLE_NAME" >> "$GITHUB_OUTPUT"
 
       - name: Generate CycloneDX SBOM with Syft
@@ -232,3 +232,80 @@ jobs:
           terraform init
           terraform plan -out=tfplan
           terraform apply -auto-approve tfplan
+
+      - name: Deploy Observability Stack & Dashboards to EC2 via AWS SSM
+        working-directory: iac-workdir
+        env:
+          AWS_REGION: ${{ vars.AWS_REGION || 'us-east-2' }}
+          RELEASE_TAG: ${{ needs.build-sign-attest.outputs.release_tag }}
+        run: |
+          OBS_INSTANCE_ID=$(terraform output -raw observability_instance_id)
+          STATE_BUCKET=$(terraform output -raw terraform_state_bucket_name)
+          BUNDLE_S3_URI="s3://${STATE_BUCKET}/observability-bundles/observability-${RELEASE_TAG}.tar.gz"
+
+          echo "Packaging docker/observability for ${OBS_INSTANCE_ID}..."
+          tar -czf /tmp/observability-bundle.tar.gz -C docker/observability .
+          aws s3 cp /tmp/observability-bundle.tar.gz "${BUNDLE_S3_URI}" --region "${AWS_REGION}"
+
+          echo "Waiting for SSM agent to be Online on ${OBS_INSTANCE_ID}..."
+          for i in $(seq 1 30); do
+            PING_STATUS=$(aws ssm describe-instance-information \
+              --region "${AWS_REGION}" \
+              --filters "Key=InstanceIds,Values=${OBS_INSTANCE_ID}" \
+              --query "InstanceInformationList[0].PingStatus" \
+              --output text 2>/dev/null || echo "None")
+            if [ "${PING_STATUS}" = "Online" ]; then
+              echo "SSM agent is Online."
+              break
+            fi
+            echo "Waiting for SSM agent (${i}/30, status=${PING_STATUS})..."
+            sleep 10
+          done
+
+          COMMAND_ID=$(aws ssm send-command \
+            --region "${AWS_REGION}" \
+            --instance-ids "${OBS_INSTANCE_ID}" \
+            --document-name "AWS-RunShellScript" \
+            --comment "Deploy Orbit Observability ${RELEASE_TAG}" \
+            --parameters "commands=[
+              \"set -euo pipefail\",
+              \"mkdir -p /opt/orbit-observability\",
+              \"aws s3 cp '${BUNDLE_S3_URI}' /tmp/observability-bundle.tar.gz --region '${AWS_REGION}'\",
+              \"tar -xzf /tmp/observability-bundle.tar.gz -C /opt/orbit-observability\",
+              \"rm -f /tmp/observability-bundle.tar.gz\",
+              \"chmod +x /opt/orbit-observability/scripts/deploy-observability.sh\",
+              \"AWS_REGION='${AWS_REGION}' /opt/orbit-observability/scripts/deploy-observability.sh\"
+            ]" \
+            --query "Command.CommandId" \
+            --output text)
+
+          echo "SSM Command dispatched: ${COMMAND_ID}"
+          aws ssm wait command-executed \
+            --region "${AWS_REGION}" \
+            --command-id "${COMMAND_ID}" \
+            --instance-id "${OBS_INSTANCE_ID}" || true
+
+          STATUS=$(aws ssm get-command-invocation \
+            --region "${AWS_REGION}" \
+            --command-id "${COMMAND_ID}" \
+            --instance-id "${OBS_INSTANCE_ID}" \
+            --query "Status" \
+            --output text)
+
+          aws ssm get-command-invocation \
+            --region "${AWS_REGION}" \
+            --command-id "${COMMAND_ID}" \
+            --instance-id "${OBS_INSTANCE_ID}" \
+            --query "StandardOutputContent" \
+            --output text
+
+          if [ "${STATUS}" != "Success" ]; then
+            echo "::error::Observability deploy failed with status: ${STATUS}"
+            aws ssm get-command-invocation \
+              --region "${AWS_REGION}" \
+              --command-id "${COMMAND_ID}" \
+              --instance-id "${OBS_INSTANCE_ID}" \
+              --query "StandardErrorContent" \
+              --output text
+            exit 1
+          fi

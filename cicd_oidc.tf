@@ -167,6 +167,7 @@ resource "aws_iam_policy" "github_actions_policy" {
         ]
         Resource = [
           aws_instance.backend.arn,
+          aws_instance.observability.arn,
           "arn:aws:ssm:${var.aws_region}:*:document/AWS-RunShellScript"
         ]
       },
@@ -175,9 +176,19 @@ resource "aws_iam_policy" "github_actions_policy" {
         Effect = "Allow"
         Action = [
           "ssm:GetCommandInvocation",
-          "ssm:ListCommandInvocations"
+          "ssm:ListCommandInvocations",
+          "ssm:DescribeInstanceInformation"
         ]
         Resource = "*"
+      },
+      # 4. Publicación de bundles de observabilidad (Grafana/Dashboards/Ingestor) para despliegue SSM
+      {
+        Sid    = "AllowObservabilityBundleUpload"
+        Effect = "Allow"
+        Action = [
+          "s3:PutObject"
+        ]
+        Resource = "${aws_s3_bucket.terraform_state.arn}/observability-bundles/*"
       }
     ]
   })
