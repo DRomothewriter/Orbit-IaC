@@ -111,3 +111,28 @@ resource "aws_iam_role_policy_attachment" "ecr_read_only" {
   policy_arn = "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly"
 }
 
+# Política IAM de menor privilegio para descargar bundles de infraestructura del backend (Nginx/Compose/Scripts) desde S3
+resource "aws_iam_policy" "backend_bundle_read" {
+  name        = "${var.project_name}-backend-bundle-read-${var.environment}"
+  description = "Permite a la EC2 del backend descargar bundles de Nginx, Compose y scripts desde S3"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "AllowReadBackendBundles"
+        Effect = "Allow"
+        Action = [
+          "s3:GetObject"
+        ]
+        Resource = "${aws_s3_bucket.terraform_state.arn}/backend-bundles/*"
+      }
+    ]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "backend_bundle_read_attachment" {
+  role       = aws_iam_role.backend_ec2_role.name
+  policy_arn = aws_iam_policy.backend_bundle_read.arn
+}
+
