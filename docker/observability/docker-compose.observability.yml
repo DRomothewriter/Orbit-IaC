@@ -160,9 +160,10 @@ services:
     environment:
       AWS_REGION: ${AWS_REGION:-us-east-2}
       AWS_HOSTED_ZONE_ID: ${AWS_HOSTED_ZONE_ID:-}
+      AWS_WAIT_FOR_RECORD_SETS_CHANGED: ${AWS_WAIT_FOR_RECORD_SETS_CHANGED:-true}
     volumes:
       - ./certbot/conf:/etc/letsencrypt
-    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do sleep 12h & wait $${!}; lego --path /etc/letsencrypt --dns route53 --domains ${GRAFANA_DOMAIN:-grafana.orbit.diego-romo-dev.com} --email ${CERTBOT_EMAIL:-admin@diego-romo-dev.com} --accept-tos renew --days 30; done;'"
+    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do sleep 12h & wait $${!}; lego --path /etc/letsencrypt --dns route53 --dns.propagation.disable-ans --dns.propagation.disable-rns --domains ${GRAFANA_DOMAIN:-grafana.orbit.diego-romo-dev.com} --email ${CERTBOT_EMAIL:-admin@diego-romo-dev.com} --accept-tos renew --days 30; done;'"
     networks:
       - observability_net
 

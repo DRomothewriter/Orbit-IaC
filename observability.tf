@@ -109,7 +109,8 @@ resource "aws_iam_policy" "observability_route53_acme" {
         Sid    = "AllowRoute53TxtRecordsForAcme"
         Effect = "Allow"
         Action = [
-          "route53:ChangeResourceRecordSets"
+          "route53:ChangeResourceRecordSets",
+          "route53:ListResourceRecordSets"
         ]
         Resource = "arn:aws:route53:::hostedzone/${data.aws_route53_zone.primary.zone_id}"
       }
@@ -218,7 +219,11 @@ resource "aws_instance" "observability" {
   metadata_options {
     http_endpoint               = "enabled"
     http_tokens                 = "required"
-    http_put_response_hop_limit = 1
+    http_put_response_hop_limit = 2
+  }
+
+  lifecycle {
+    ignore_changes = [ami]
   }
 
   root_block_device {
