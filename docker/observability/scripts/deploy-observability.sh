@@ -6,7 +6,7 @@ set -euo pipefail
 # ==============================================================================
 OBS_DIR="/opt/orbit-observability"
 AWS_REGION="${AWS_REGION:-us-east-2}"
-GRAFANA_DOMAIN="${GRAFANA_DOMAIN:-grafana.diego-romo-dev.com}"
+GRAFANA_DOMAIN="${GRAFANA_DOMAIN:-grafana.orbit.diego-romo-dev.com}"
 CERTBOT_EMAIL="${CERTBOT_EMAIL:-diego.romo.dev@gmail.com}"
 ENV_FILE="${OBS_DIR}/.env.observability"
 

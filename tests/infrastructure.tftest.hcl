@@ -318,8 +318,8 @@ run "verify_observability_dns_and_iam" {
   command = plan
 
   assert {
-    condition     = aws_route53_record.observability.name == "grafana.diego-romo-dev.com"
-    error_message = "El registro DNS de Grafana debe ser grafana.diego-romo-dev.com"
+    condition     = aws_route53_record.observability.name == "grafana.orbit.diego-romo-dev.com"
+    error_message = "El registro DNS de Grafana debe ser grafana.orbit.diego-romo-dev.com"
   }
 
   assert {
