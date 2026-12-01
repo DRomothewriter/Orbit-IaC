@@ -92,19 +92,18 @@ resource "aws_iam_role_policy_attachment" "observability_bundle_read_attachment"
 
 resource "aws_iam_policy" "observability_route53_acme" {
   name        = "${var.project_name}-observability-route53-acme-${var.environment}"
-  description = "Permite a Certbot resolver retos DNS-01 ACME en Route 53 sin exponer el puerto 80"
+  description = "Permite a ACME (lego) resolver retos DNS-01 en Route 53 sin exponer puerto 80 ni usar wildcard *"
 
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
       {
-        Sid    = "AllowRoute53DiscoveryForCertbot"
+        Sid    = "AllowRoute53GetChangeForAcme"
         Effect = "Allow"
         Action = [
-          "route53:ListHostedZones",
           "route53:GetChange"
         ]
-        Resource = "*"
+        Resource = "arn:aws:route53:::change/*"
       },
       {
         Sid    = "AllowRoute53TxtRecordsForAcme"
