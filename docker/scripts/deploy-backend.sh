@@ -34,9 +34,17 @@ if [ -n "${ECR_REGISTRY:-}" ]; then
   docker compose -f docker-compose.prod.yml pull backend
 fi
 
-# Bootstrap automático de certificados Let's Encrypt si aún no existen
+# Bootstrap automático de certificados Let's Encrypt si faltan o si quedó un certificado temporal self-signed (/CN=localhost)
+NEEDS_CERT=false
 if [ ! -f "${CERT_DIR}/fullchain.pem" ] || [ ! -f "${CERT_DIR}/privkey.pem" ]; then
-  echo "[Orbit Backend Deploy] No se encontraron certificados TLS en ${CERT_DIR}; ejecutando scripts/init-ssl.sh..."
+  NEEDS_CERT=true
+elif openssl x509 -in "${CERT_DIR}/fullchain.pem" -noout -issuer 2>/dev/null | grep -qiE 'CN\s*=\s*localhost'; then
+  echo "[Orbit Backend Deploy] Detectado certificado temporal self-signed en ${CERT_DIR}; regenerando con Let's Encrypt..."
+  NEEDS_CERT=true
+fi
+
+if [ "${NEEDS_CERT}" = "true" ]; then
+  echo "[Orbit Backend Deploy] Ejecutando scripts/init-ssl.sh para emitir certificado TLS real..."
   chmod +x "${APP_DIR}/scripts/init-ssl.sh"
   bash "${APP_DIR}/scripts/init-ssl.sh"
 fi
