@@ -38,6 +38,9 @@ echo "[Init-SSL] Levantando Nginx para validación ACME..."
 docker compose -f docker-compose.prod.yml up --no-deps -d nginx
 sleep 3
 
+echo "[Init-SSL] Eliminando certificado temporal para que Certbot genere el real..."
+rm -rf "$DATA_PATH/conf/live/$DOMAIN" "$DATA_PATH/conf/archive/$DOMAIN" "$DATA_PATH/conf/renewal/$DOMAIN.conf"
+
 echo "[Init-SSL] Solicitando certificado real a Let's Encrypt para $DOMAIN..."
 docker compose -f docker-compose.prod.yml run --rm --entrypoint "\
   certbot certonly --webroot -w /var/www/certbot \
