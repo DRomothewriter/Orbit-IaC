@@ -83,7 +83,7 @@ describe('Orbit Observability Ingestor Core', () => {
     expect(() => assertSafeSha('../../../pulls')).toThrow();
     expect(() => assertSafeSha('not-a-sha')).toThrow();
 
-    expect(assertSafeRunId(123456789)).toBe('123456789');
+    expect(assertSafeRunId(123456789)).toBe(123456789);
     expect(() => assertSafeRunId('123/../../other')).toThrow();
     expect(() => assertSafeRunId(-1)).toThrow();
 

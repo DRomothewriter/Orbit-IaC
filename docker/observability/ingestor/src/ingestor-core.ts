@@ -37,15 +37,16 @@ export function assertSafeSha(value: string): string {
   if (!GITHUB_SHA_RE.test(value)) {
     throw new Error('Invalid GitHub commit SHA');
   }
-  return value.toLowerCase();
+  return encodeURIComponent(value.toLowerCase());
 }
 
-export function assertSafeRunId(value: number | string): string {
+export function assertSafeRunId(value: number | string): number {
   const str = String(value);
-  if (!POSITIVE_INT_RE.test(str) || Number(str) <= 0) {
+  const num = Number(str);
+  if (!POSITIVE_INT_RE.test(str) || !Number.isSafeInteger(num) || num <= 0) {
     throw new Error('Invalid GitHub workflow run ID');
   }
-  return str;
+  return num;
 }
 
 export function assertSafeGitHubApiUrl(rawUrl: string): string {
