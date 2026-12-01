@@ -269,13 +269,13 @@ jobs:
             --document-name "AWS-RunShellScript" \
             --comment "Deploy Orbit Observability ${RELEASE_TAG}" \
             --parameters "commands=[
-              \"set -euo pipefail\",
+              \"set -eu\",
               \"mkdir -p /opt/orbit-observability\",
               \"aws s3 cp '${BUNDLE_S3_URI}' /tmp/observability-bundle.tar.gz --region '${AWS_REGION}'\",
               \"tar -xzf /tmp/observability-bundle.tar.gz -C /opt/orbit-observability\",
               \"rm -f /tmp/observability-bundle.tar.gz\",
               \"chmod +x /opt/orbit-observability/scripts/deploy-observability.sh\",
-              \"AWS_REGION='${AWS_REGION}' /opt/orbit-observability/scripts/deploy-observability.sh\"
+              \"AWS_REGION='${AWS_REGION}' bash /opt/orbit-observability/scripts/deploy-observability.sh\"
             ]" \
             --query "Command.CommandId" \
             --output text)

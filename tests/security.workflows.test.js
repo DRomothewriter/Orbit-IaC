@@ -350,6 +350,45 @@ describe('4. Workflow 3: .github/workflows/release.yml', () => {
       'release.yml Apply Terraform to Production job'
     );
   });
+
+  it('uses POSIX-compatible shell options (no pipefail) in AWS-RunShellScript and invokes deploy-observability.sh via bash', () => {
+    const content = readRepoFile('.github', 'workflows', 'release.yml');
+    const ssmBlockMatch = content.match(/--document-name\s+"AWS-RunShellScript"[\s\S]*?--query\s+"Command\.CommandId"/);
+    assert.ok(ssmBlockMatch, 'Expected AWS-RunShellScript command block in release.yml');
+
+    const ssmBlock = ssmBlockMatch[0];
+    assert.doesNotMatch(
+      ssmBlock,
+      /pipefail/,
+      'AWS-RunShellScript runs under /bin/sh (dash) on Ubuntu and must not use bash-only pipefail'
+    );
+    assert.match(ssmBlock, /set -eu/, 'AWS-RunShellScript block must enable POSIX set -eu');
+    assert.match(
+      ssmBlock,
+      /bash\s+\/opt\/orbit-observability\/scripts\/deploy-observability\.sh/,
+      'AWS-RunShellScript block must invoke deploy-observability.sh explicitly with bash'
+    );
+  });
+
+  it('deploy-observability.sh passes lego as --entrypoint binary and flags after certbot service name', () => {
+    const script = readRepoFile('docker', 'observability', 'scripts', 'deploy-observability.sh');
+
+    assert.doesNotMatch(
+      script,
+      /--entrypoint\s+"[^"]*lego\s+--path/,
+      'docker compose run --entrypoint must receive only the executable binary, not arguments'
+    );
+    assert.match(
+      script,
+      /--entrypoint\s+lego[\s\S]*certbot[\s\S]*--path\s+\/etc\/letsencrypt/,
+      'deploy-observability.sh must pass --entrypoint lego followed by certbot and lego CLI arguments'
+    );
+    assert.match(
+      script,
+      /^AWS_REGION=\$\{AWS_REGION\}$/m,
+      'deploy-observability.sh must write AWS_REGION into .env.observability'
+    );
+  });
 });
 
 describe('5. Workflow 4: .github/workflows/drift.yml', () => {
