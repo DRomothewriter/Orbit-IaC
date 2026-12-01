@@ -387,8 +387,9 @@ describe('4. Workflow 3: .github/workflows/release.yml', () => {
     );
   });
 
-  it('deploy-observability.sh passes lego as --entrypoint binary, sets Route53 env vars, and disables blocked external DNS propagation checks', () => {
+  it('deploy-observability.sh passes /lego as --entrypoint binary, sets Route53 env vars, and disables blocked external DNS propagation checks', () => {
     const script = readRepoFile('docker', 'observability', 'scripts', 'deploy-observability.sh');
+    const compose = readRepoFile('docker', 'observability', 'docker-compose.observability.yml');
 
     assert.doesNotMatch(
       script,
@@ -397,8 +398,13 @@ describe('4. Workflow 3: .github/workflows/release.yml', () => {
     );
     assert.match(
       script,
-      /--entrypoint\s+lego[\s\S]*certbot[\s\S]*--path\s+\/etc\/letsencrypt/,
-      'deploy-observability.sh must pass --entrypoint lego followed by certbot and lego CLI arguments'
+      /--entrypoint\s+\/lego[\s\S]*certbot[\s\S]*--path\s+\/etc\/letsencrypt/,
+      'deploy-observability.sh must pass --entrypoint /lego (binary path in goacme/lego image) followed by certbot and lego CLI arguments'
+    );
+    assert.match(
+      compose,
+      /\/lego\s+--path\s+\/etc\/letsencrypt/,
+      'docker-compose.observability.yml certbot renew loop must invoke /lego binary explicitly'
     );
     assert.match(
       script,

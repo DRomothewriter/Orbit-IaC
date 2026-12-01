@@ -70,7 +70,7 @@ if [ ! -f "${CERT_PATH}/${GRAFANA_DOMAIN}.crt" ] || [ ! -f "${CERT_PATH}/${GRAFA
   echo "[Orbit Obs Deploy] Inicializando certificado TLS Let's Encrypt (DNS-01 Route 53 con lego) para ${GRAFANA_DOMAIN}..."
   mkdir -p "${OBS_DIR}/certbot/conf"
   docker compose --env-file "${ENV_FILE}" -f docker-compose.observability.yml run --rm \
-    --entrypoint lego \
+    --entrypoint /lego \
     certbot \
     --path /etc/letsencrypt \
     --dns route53 \
