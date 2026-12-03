@@ -716,4 +716,15 @@ describe('7. Automated Backend Stack Deployment (Nginx + TLS + Compose)', () => 
       'docker/observability/scripts/deploy-observability.sh (Grafana provisioning cleanup & healthcheck)'
     );
   });
+
+  it('observability.tf prevents accidental EC2 replacement from ami or associate_public_ip_address drift', () => {
+    const obsTf = readRepoFile('observability.tf');
+    assert.doesNotMatch(obsTf, /associate_public_ip_address\s*=\s*false/);
+    assert.match(obsTf, /ignore_changes\s*=\s*\[ami,\s*associate_public_ip_address\]/);
+  });
+
+  it('deploy-observability.sh includes secondary SAN domain in lego to avoid exact-set rate limits', () => {
+    const script = readRepoFile('docker', 'observability', 'scripts', 'deploy-observability.sh');
+    assert.match(script, /--domains "obs\.\$\{GRAFANA_DOMAIN#grafana\.\}"/);
+  });
 });
