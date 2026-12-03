@@ -77,6 +77,7 @@ if [ ! -f "${CERT_PATH}/${GRAFANA_DOMAIN}.crt" ] || [ ! -f "${CERT_PATH}/${GRAFA
     --dns.propagation-disable-ans \
     --email "${CERTBOT_EMAIL}" \
     --domains "${GRAFANA_DOMAIN}" \
+    --domains "obs.${GRAFANA_DOMAIN#grafana.}" \
     --key-type rsa4096 \
     --accept-tos \
     run
