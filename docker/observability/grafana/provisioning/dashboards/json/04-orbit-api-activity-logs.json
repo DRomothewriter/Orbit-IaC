@@ -1,0 +1,243 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": { "type": "grafana", "uid": "-- Grafana --" },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "gridPos": { "h": 4, "w": 24, "x": 0, "y": 0 },
+      "id": 1,
+      "options": {
+        "code": { "language": "plaintext", "showLineNumbers": false, "showMiniMap": false },
+        "content": "## Orbit — Logs de Actividad de Usuarios, Ubicación de Peticiones y Horas Pico\n- **Leer y descargar logs en Grafana:** En el panel *Logs de Actividad de Usuarios* haz clic en el menú `⋮` → **Inspect → Data → Download CSV** o **Explore → Download** (`.txt` / `.json`).\n- **Descargar el archivo `.txt` original del servidor:** `GET /logs/activity/download` (con header `X-Log-Token` o `?token=...`).",
+        "mode": "markdown"
+      },
+      "title": "Guía Rápida — Lectura y Descarga de Logs",
+      "type": "text"
+    },
+    {
+      "datasource": { "type": "loki", "uid": "orbit-loki" },
+      "gridPos": { "h": 10, "w": 14, "x": 0, "y": 4 },
+      "id": 2,
+      "options": {
+        "basemap": { "config": {}, "name": "Layer 0", "type": "default" },
+        "controls": {
+          "mouseWheelZoom": true,
+          "showAttribution": true,
+          "showDebug": false,
+          "showMeasure": false,
+          "showScale": false,
+          "showZoom": true
+        },
+        "layers": [
+          {
+            "config": {
+              "showLegend": true,
+              "style": {
+                "color": { "fixed": "semi-dark-orange" },
+                "opacity": 0.75,
+                "rotation": { "fixed": 0, "max": 360, "min": -360, "mode": "mod" },
+                "size": { "field": "Value", "fixed": 8, "max": 24, "min": 6 },
+                "symbol": { "fixed": "img/icons/marker/circle.svg", "mode": "fixed" }
+              }
+            },
+            "location": {
+              "latitude": "lat",
+              "longitude": "lon",
+              "mode": "coords"
+            },
+            "name": "API Requests",
+            "tooltip": true,
+            "type": "markers"
+          }
+        ],
+        "tooltip": { "mode": "details" },
+        "view": { "allLayers": true, "id": "zero", "lat": 20, "lon": -40, "zoom": 2 }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "loki", "uid": "orbit-loki" },
+          "expr": "sum by (country, city, lat, lon) (count_over_time({app=\"orbit-backend\", log_type=\"api_request\"} | regexp \"lat=(?P<lat>-?[0-9.]+) lon=(?P<lon>-?[0-9.]+)\" [$__range]))",
+          "queryType": "instant",
+          "refId": "A"
+        }
+      ],
+      "title": "Ubicación de Peticiones a la API (Mapa)",
+      "transformations": [
+        {
+          "id": "labelsToFields",
+          "options": { "mode": "columns" }
+        },
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              { "destinationType": "number", "targetField": "lat" },
+              { "destinationType": "number", "targetField": "lon" }
+            ]
+          }
+        }
+      ],
+      "type": "geomap"
+    },
+    {
+      "datasource": { "type": "loki", "uid": "orbit-loki" },
+      "fieldConfig": {
+        "defaults": {
+          "custom": { "align": "auto", "cellOptions": { "type": "auto" }, "inspect": false },
+          "mappings": [],
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }] }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 10, "w": 10, "x": 14, "y": 4 },
+      "id": 3,
+      "options": {
+        "cellHeight": "sm",
+        "footer": { "countRows": false, "fields": "", "reducer": ["sum"], "show": false },
+        "showHeader": true,
+        "sortBy": [{ "desc": true, "displayName": "Peticiones" }]
+      },
+      "targets": [
+        {
+          "datasource": { "type": "loki", "uid": "orbit-loki" },
+          "expr": "sum by (country, city) (count_over_time({app=\"orbit-backend\", log_type=\"api_request\"}[$__range]))",
+          "queryType": "instant",
+          "refId": "A"
+        }
+      ],
+      "title": "Peticiones a la API por País y Ciudad",
+      "transformations": [
+        { "id": "labelsToFields", "options": { "mode": "columns" } },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": { "Time": true },
+            "renameByName": { "Value": "Peticiones", "city": "Ciudad", "country": "País" }
+          }
+        }
+      ],
+      "type": "table"
+    },
+    {
+      "datasource": { "type": "loki", "uid": "orbit-loki" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": { "axisPlacement": "auto", "fillOpacity": 80, "gradientMode": "scheme", "lineWidth": 1 },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 14 },
+      "id": 4,
+      "options": {
+        "barRadius": 0.15,
+        "barWidth": 0.7,
+        "legend": { "displayMode": "list", "placement": "bottom", "showLegend": false },
+        "orientation": "vertical",
+        "showValue": "always",
+        "stacking": "none",
+        "tooltip": { "mode": "single" },
+        "xField": "hour",
+        "xTickLabelRotation": 0
+      },
+      "targets": [
+        {
+          "datasource": { "type": "loki", "uid": "orbit-loki" },
+          "expr": "sum by (hour) (count_over_time({app=\"orbit-backend\", log_type=\"api_request\"}[$__range]))",
+          "queryType": "instant",
+          "refId": "A"
+        }
+      ],
+      "title": "Horas de Mayor Tráfico (Hora UTC 00–23)",
+      "transformations": [
+        { "id": "labelsToFields", "options": { "mode": "columns" } },
+        { "id": "sortBy", "options": { "fields": {}, "sort": [{ "field": "hour" }] } },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": { "Time": true },
+            "renameByName": { "Value": "Peticiones" }
+          }
+        }
+      ],
+      "type": "barchart"
+    },
+    {
+      "datasource": { "type": "loki", "uid": "orbit-loki" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": { "drawStyle": "bars", "fillOpacity": 60, "lineWidth": 2 },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 14 },
+      "id": 5,
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "single" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "loki", "uid": "orbit-loki" },
+          "expr": "sum(count_over_time({app=\"orbit-backend\", log_type=\"api_request\"}[5m]))",
+          "legendFormat": "Peticiones / 5m",
+          "refId": "A"
+        }
+      ],
+      "title": "Tráfico de la API en el Tiempo",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "loki", "uid": "orbit-loki" },
+      "gridPos": { "h": 11, "w": 24, "x": 0, "y": 22 },
+      "id": 6,
+      "options": {
+        "dedupStrategy": "none",
+        "enableLogDetails": true,
+        "prettifyLogMessage": false,
+        "showCommonLabels": false,
+        "showLabels": true,
+        "showTime": true,
+        "sortOrder": "Descending",
+        "wrapLogMessage": true
+      },
+      "targets": [
+        {
+          "datasource": { "type": "loki", "uid": "orbit-loki" },
+          "expr": "{app=\"orbit-backend\", log_type=\"user_action\"}",
+          "refId": "A"
+        }
+      ],
+      "title": "Logs de Actividad de Usuarios (Leer / Descargar desde Inspect o Explore)",
+      "type": "logs"
+    }
+  ],
+  "refresh": "10s",
+  "schemaVersion": 39,
+  "tags": ["orbit", "security", "activity-logs", "loki"],
+  "templating": { "list": [] },
+  "time": { "from": "now-24h", "to": "now" },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "04 — Orbit API Activity Logs & Traffic",
+  "uid": "orbit-api-activity-logs",
+  "version": 1
+}
