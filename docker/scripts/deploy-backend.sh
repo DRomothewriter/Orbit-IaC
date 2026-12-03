@@ -42,6 +42,11 @@ if [ -z "${ECR_REGISTRY:-}" ]; then
 fi
 
 if [ -n "${ECR_REGISTRY:-}" ]; then
+  export ECR_REGISTRY
+  if [ -z "${IMAGE_TAG:-}" ] && [ -f "${APP_DIR}/.env.production" ]; then
+    IMAGE_TAG=$(grep -E '^IMAGE_TAG=' "${APP_DIR}/.env.production" | tail -n 1 | cut -d= -f2- | tr -d '\r' || true)
+    export IMAGE_TAG
+  fi
   echo "[Orbit Backend Deploy] Autenticando Docker en Amazon ECR (${ECR_REGISTRY})..."
   aws ecr get-login-password --region "${AWS_REGION}" | docker login --username AWS --password-stdin "${ECR_REGISTRY}"
   echo "[Orbit Backend Deploy] Descargando imagen más reciente del backend..."

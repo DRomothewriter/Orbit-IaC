@@ -680,6 +680,7 @@ describe('7. Automated Backend Stack Deployment (Nginx + TLS + Compose)', () => 
         /aws ssm get-parameter/,
         /--with-decryption/,
         /chmod 600 "\$\{APP_DIR\}\/\.env\.production"/,
+        /export ECR_REGISTRY/,
       ],
       'docker/scripts/deploy-backend.sh (SSM .env.production restore)'
     );
