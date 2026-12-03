@@ -1,0 +1,39 @@
+# Stack local liviano (Loki + Grafana) para probar los logs de actividad de Orbit-Backend
+# Uso:
+#   cd Orbit-IaC/docker/observability
+#   docker compose -f docker-compose.local.yml up -d
+# Grafana quedará disponible en http://localhost:3001 (usuario: admin / contraseña: admin)
+# Loki recibirá logs en http://localhost:3100/loki/api/v1/push
+
+services:
+  loki:
+    image: grafana/loki:3.3.2
+    container_name: orbit-local-loki
+    restart: unless-stopped
+    ports:
+      - "3100:3100"
+    command: -config.file=/etc/loki/loki-config.yml
+    volumes:
+      - ./loki/loki-config.yml:/etc/loki/loki-config.yml:ro
+      - local_loki_data:/loki
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    container_name: orbit-local-grafana
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/provisioning/dashboards/json/04-orbit-api-activity-logs.json
+    volumes:
+      - ./grafana/provisioning/datasources/datasources.local.yml:/etc/grafana/provisioning/datasources/datasources.yml:ro
+      - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+    depends_on:
+      - loki
+
+volumes:
+  local_loki_data:
