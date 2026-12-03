@@ -719,7 +719,7 @@ describe('7. Automated Backend Stack Deployment (Nginx + TLS + Compose)', () => 
 
   it('observability.tf prevents accidental EC2 replacement from ami or associate_public_ip_address drift', () => {
     const obsTf = readRepoFile('observability.tf');
-    assert.doesNotMatch(obsTf, /associate_public_ip_address\s*=\s*false/);
+    assert.match(obsTf, /associate_public_ip_address\s*=\s*false/);
     assert.match(obsTf, /ignore_changes\s*=\s*\[ami,\s*associate_public_ip_address\]/);
   });
 
