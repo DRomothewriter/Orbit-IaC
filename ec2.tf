@@ -38,6 +38,10 @@ resource "aws_instance" "backend" {
   user_data                   = file("${path.module}/user_data.sh")
   user_data_replace_on_change = true
 
+  lifecycle {
+    ignore_changes = [ami]
+  }
+
   # Endurecimiento IMDSv2 obligatorio (mitiga SSRF hacia metadata de instancia)
   metadata_options {
     http_endpoint               = "enabled"
