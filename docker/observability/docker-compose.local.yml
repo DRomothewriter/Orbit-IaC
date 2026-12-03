@@ -30,7 +30,7 @@ services:
       GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/provisioning/dashboards/json/04-orbit-api-activity-logs.json
     volumes:
-      - ./grafana/provisioning/datasources/datasources.local.yml:/etc/grafana/provisioning/datasources/datasources.yml:ro
+      - ./grafana/datasources.local.yml:/etc/grafana/provisioning/datasources/datasources.yml:ro
       - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
     depends_on:
       - loki
