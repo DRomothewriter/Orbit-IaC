@@ -9,12 +9,26 @@ AWS_REGION="${AWS_REGION:-us-east-2}"
 API_DOMAIN="${API_DOMAIN:-api.orbit.diego-romo-dev.com}"
 HEALTH_URL="https://${API_DOMAIN}/health"
 CERT_DIR="${APP_DIR}/certbot/conf/live/${API_DOMAIN}"
+SSM_ENV_PARAM="${SSM_ENV_PARAM:-/orbit/production/env}"
 
 cd "${APP_DIR}"
 
 if [ ! -f "${APP_DIR}/.env.production" ]; then
-  echo "::error::No se encontró ${APP_DIR}/.env.production en la instancia EC2."
-  exit 1
+  echo "[Orbit Backend Deploy] No se encontró ${APP_DIR}/.env.production; intentando restaurar desde SSM Parameter Store (${SSM_ENV_PARAM})..."
+  if aws ssm get-parameter \
+    --name "${SSM_ENV_PARAM}" \
+    --with-decryption \
+    --region "${AWS_REGION}" \
+    --query "Parameter.Value" \
+    --output text > "${APP_DIR}/.env.production.tmp" 2>/dev/null && [ -s "${APP_DIR}/.env.production.tmp" ]; then
+    mv "${APP_DIR}/.env.production.tmp" "${APP_DIR}/.env.production"
+    chmod 600 "${APP_DIR}/.env.production"
+    echo "[Orbit Backend Deploy] .env.production restaurado automáticamente desde SSM (${SSM_ENV_PARAM})."
+  else
+    rm -f "${APP_DIR}/.env.production.tmp"
+    echo "::error::No se encontró ${APP_DIR}/.env.production en la instancia EC2 ni en SSM Parameter Store (${SSM_ENV_PARAM})."
+    exit 1
+  fi
 fi
 
 # Cargar ECR_REGISTRY si está disponible en .env o .env.production

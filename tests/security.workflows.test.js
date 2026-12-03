@@ -660,4 +660,28 @@ describe('7. Automated Backend Stack Deployment (Nginx + TLS + Compose)', () => 
       'cicd_oidc.tf (backend bundle upload)'
     );
   });
+
+  it('ec2.tf prevents accidental backend EC2 replacement on routine Ubuntu AMI updates', () => {
+    const ec2 = readRepoFile('ec2.tf');
+    assertMatchesAll(
+      ec2,
+      [/lifecycle\s*\{/, /ignore_changes\s*=\s*\[ami\]/],
+      'ec2.tf (aws_instance.backend lifecycle)'
+    );
+  });
+
+  it('docker/scripts/deploy-backend.sh restores .env.production from AWS SSM Parameter Store if missing', () => {
+    const content = readRepoFile('docker', 'scripts', 'deploy-backend.sh');
+    assertMatchesAll(
+      content,
+      [
+        /SSM_ENV_PARAM=/,
+        /\/orbit\/production\/env/,
+        /aws ssm get-parameter/,
+        /--with-decryption/,
+        /chmod 600 "\$\{APP_DIR\}\/\.env\.production"/,
+      ],
+      'docker/scripts/deploy-backend.sh (SSM .env.production restore)'
+    );
+  });
 });
