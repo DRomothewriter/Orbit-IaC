@@ -83,8 +83,24 @@ if [ ! -f "${CERT_PATH}/${GRAFANA_DOMAIN}.crt" ] || [ ! -f "${CERT_PATH}/${GRAFA
 fi
 
 echo "[Orbit Obs Deploy] Levantando/actualizando stack de observabilidad y dashboards..."
+rm -f "${OBS_DIR}/grafana/provisioning/datasources/datasources.local.yml"
 docker compose --env-file "${ENV_FILE}" -f docker-compose.observability.yml up -d --build --remove-orphans
 docker compose --env-file "${ENV_FILE}" -f docker-compose.observability.yml restart grafana nginx
+
+echo "[Orbit Obs Deploy] Verificando salud de Grafana (/api/health)..."
+for i in $(seq 1 20); do
+  if docker compose --env-file "${ENV_FILE}" -f docker-compose.observability.yml exec -T grafana \
+    sh -c 'if command -v curl >/dev/null 2>&1; then curl -sf http://127.0.0.1:3000/api/health; else wget -qO- http://127.0.0.1:3000/api/health; fi' >/dev/null 2>&1; then
+    echo "[Orbit Obs Deploy] Grafana saludable!"
+    break
+  fi
+  if [ "$i" -eq 20 ]; then
+    echo "::error::Grafana no respondió /api/health tras 20 intentos."
+    docker compose --env-file "${ENV_FILE}" -f docker-compose.observability.yml logs --tail 40 grafana || true
+    exit 1
+  fi
+  sleep 3
+done
 
 echo "[Orbit Obs Deploy] Verificando si se requiere backfill inicial..."
 sleep 5

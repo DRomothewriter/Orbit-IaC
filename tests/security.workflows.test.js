@@ -685,4 +685,35 @@ describe('7. Automated Backend Stack Deployment (Nginx + TLS + Compose)', () => 
       'docker/scripts/deploy-backend.sh (SSM .env.production restore)'
     );
   });
+
+  it('grafana provisioning datasources directory defines exactly one default datasource (no datasources.local.yml conflict)', () => {
+    const datasourcesDir = repoPath('docker', 'observability', 'grafana', 'provisioning', 'datasources');
+    const files = fs.readdirSync(datasourcesDir).filter((f) => /\.ya?ml$/i.test(f));
+    assert.ok(files.length > 0, 'Expected at least one datasource YAML file');
+    assert.ok(!files.includes('datasources.local.yml'), 'datasources.local.yml must not live inside provisioning/datasources');
+
+    let defaultCount = 0;
+    for (const file of files) {
+      const content = fs.readFileSync(path.join(datasourcesDir, file), 'utf8');
+      const matches = content.match(/isDefault:\s*true/g) || [];
+      defaultCount += matches.length;
+    }
+    assert.equal(defaultCount, 1, `Expected exactly 1 isDefault: true datasource, found ${defaultCount}`);
+
+    const localCompose = readRepoFile('docker', 'observability', 'docker-compose.local.yml');
+    assert.match(localCompose, /\.\/grafana\/datasources\.local\.yml:\/etc\/grafana\/provisioning\/datasources\/datasources\.yml:ro/);
+    assert.ok(fileExists('docker', 'observability', 'grafana', 'datasources.local.yml'), 'Expected docker/observability/grafana/datasources.local.yml to exist');
+  });
+
+  it('deploy-observability.sh cleans stale datasources.local.yml and verifies Grafana health', () => {
+    const script = readRepoFile('docker', 'observability', 'scripts', 'deploy-observability.sh');
+    assertMatchesAll(
+      script,
+      [
+        /rm -f "\$\{OBS_DIR\}\/grafana\/provisioning\/datasources\/datasources\.local\.yml"/,
+        /\/api\/health/,
+      ],
+      'docker/observability/scripts/deploy-observability.sh (Grafana provisioning cleanup & healthcheck)'
+    );
+  });
 });
