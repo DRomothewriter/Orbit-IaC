@@ -225,7 +225,7 @@ jobs:
           role-session-name: GitHubActions-OrbitIaC-Prod-${{ github.run_id }}
 
       - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
+        uses: hashicorp/setup-terraform@v4
 
       - name: Terraform Init, Plan & Apply
         working-directory: iac-workdir
